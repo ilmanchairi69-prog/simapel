@@ -3,9 +3,8 @@
 namespace Tests\Unit\Domain\Shared;
 
 use App\Domain\Shared\DateRange;
-use App\Domain\Shared\NameKey;
+use App\Domain\Shared\InvalidDateRange;
 use DateTimeImmutable;
-use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -16,55 +15,58 @@ final class DateRangeTest extends TestCase
         return new DateRange(new DateTimeImmutable($start), new DateTimeImmutable($end));
     }
 
-    #[DataProvider('overlaps')]
-    public function test_overlap_includes_first_and_last_day(string $start, string $end, bool $expected): void
-    {
-        $period = self::range('2026-05-04', '2026-05-08');
-
-        $this->assertSame($expected, $period->overlaps(self::range($start, $end)));
-        $this->assertSame($expected, self::range($start, $end)->overlaps($period));
-    }
-
     /**
-     * @return array<string, array{string, string, bool}>
+     * @return iterable<string, array{string, string, string, string, bool}>
      */
-    public static function overlaps(): array
+    public static function pairs(): iterable
     {
-        return [
-            'hari terakhir sama dengan hari pertama' => ['2026-05-08', '2026-05-10', true],
-            'di dalam' => ['2026-05-05', '2026-05-05', true],
-            'sehari setelahnya' => ['2026-05-09', '2026-05-10', false],
-            'sehari sebelumnya' => ['2026-05-01', '2026-05-03', false],
-        ];
+        yield 'bersinggungan satu hari di akhir' => ['2026-11-01', '2026-11-09', '2026-11-09', '2026-11-20', true];
+        yield 'bersinggungan satu hari di awal' => ['2026-11-09', '2026-11-20', '2026-11-01', '2026-11-09', true];
+        yield 'di dalam' => ['2026-11-01', '2026-11-30', '2026-11-10', '2026-11-12', true];
+        yield 'melingkupi' => ['2026-11-10', '2026-11-12', '2026-11-01', '2026-11-30', true];
+        yield 'sama persis satu hari' => ['2026-11-05', '2026-11-05', '2026-11-05', '2026-11-05', true];
+        yield 'di luar, hari berikutnya' => ['2026-11-01', '2026-11-09', '2026-11-10', '2026-11-20', false];
+        yield 'di luar, jauh sebelum' => ['2026-01-01', '2026-01-31', '2026-11-01', '2026-11-09', false];
+        yield 'lintas tahun beririsan' => ['2026-12-20', '2027-01-05', '2027-01-05', '2027-01-10', true];
+        yield 'lintas tahun tidak beririsan' => ['2026-12-20', '2026-12-31', '2027-01-01', '2027-01-10', false];
     }
 
-    public function test_counts_days_and_coverage_ignoring_time(): void
+    #[DataProvider('pairs')]
+    public function test_overlap_is_inclusive_and_symmetric(string $aStart, string $aEnd, string $bStart, string $bEnd, bool $expected): void
     {
-        $period = self::range('2026-05-04 23:00', '2026-05-08 01:00');
+        $a = self::range($aStart, $aEnd);
+        $b = self::range($bStart, $bEnd);
 
-        $this->assertSame(5, $period->dayCount());
-        $this->assertTrue($period->covers(self::range('2026-05-04', '2026-05-08')));
-        $this->assertFalse($period->covers(self::range('2026-05-04', '2026-05-09')));
+        $this->assertSame($expected, $a->overlaps($b));
+        $this->assertSame($expected, $b->overlaps($a));
     }
 
-    public function test_counts_ranges_per_day_within_the_window(): void
+    public function test_time_of_day_is_ignored(): void
     {
-        $window = self::range('2026-05-01', '2026-05-31');
+        $morning = self::range('2026-11-09 23:59', '2026-11-09 23:59');
+        $range = self::range('2026-11-01 08:00', '2026-11-09 00:00');
 
-        $this->assertSame(
-            ['2026-05-01' => 1, '2026-05-02' => 2, '2026-05-03' => 1],
-            $window->countPerDay([self::range('2026-04-28', '2026-05-02'), self::range('2026-05-02', '2026-05-03'), self::range('2026-06-01', '2026-06-02')]),
-        );
+        $this->assertTrue($range->overlaps($morning));
+        $this->assertTrue($range->contains(new DateTimeImmutable('2026-11-09 23:00')));
+        $this->assertFalse($range->contains(new DateTimeImmutable('2026-11-10 00:00')));
     }
 
-    public function test_reversed_range_is_rejected(): void
+    public function test_end_before_start_is_rejected(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        self::range('2026-05-08', '2026-05-04');
+        $this->expectException(InvalidDateRange::class);
+        self::range('2026-11-10', '2026-11-09');
     }
 
-    public function test_name_key_ignores_case_punctuation_and_spacing(): void
+    public function test_labels(): void
     {
-        $this->assertSame('kab jepara', NameKey::of('  Kab.   JEPARA '));
+        $this->assertSame('1–9 Nov', self::range('2026-11-01', '2026-11-09')->label());
+        $this->assertSame('5 Agu', self::range('2026-08-05', '2026-08-05')->label());
+        $this->assertSame('28 Okt–3 Nov', self::range('2026-10-28', '2026-11-03')->label());
+        $this->assertSame('28 Des 2026–3 Jan 2027', self::range('2026-12-28', '2027-01-03')->label());
+
+        $this->assertSame('1–10 Desember 2026', self::range('2026-12-01', '2026-12-10')->longLabel());
+        $this->assertSame('5 Agustus 2026', self::range('2026-08-05', '2026-08-05')->longLabel());
+        $this->assertSame('28 Oktober–3 November 2026', self::range('2026-10-28', '2026-11-03')->longLabel());
+        $this->assertSame('28 Desember 2026–3 Januari 2027', self::range('2026-12-28', '2027-01-03')->longLabel());
     }
 }

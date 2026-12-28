@@ -26,10 +26,11 @@ final class EmployeeRequest extends FormRequest
         $rules = [
             'nip' => ['required', 'string', 'regex:/\A[0-9]{18}\z/'],
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->route('employee'))],
             'pangkat_golongan' => ['nullable', 'string', 'max:100'],
             'jabatan' => ['nullable', 'string', 'max:150'],
             'role' => ['required', Rule::enum(Role::class)],
+            'can_be_admin' => ['sometimes', 'boolean'],
         ];
 
         if ($this->isMethod('post')) {

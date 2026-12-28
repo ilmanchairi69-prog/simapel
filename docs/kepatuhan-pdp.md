@@ -18,8 +18,6 @@
 
 Rujukan pasal di bawah perlu diverifikasi tim hukum.
 
-<!-- tabel: Kewajiban UU PDP dan Penerapannya -->
-
 | Kewajiban | Penerapan di SIMAPEL | Status |
 |---|---|---|
 | Prinsip pemrosesan: terbatas, spesifik, sesuai tujuan (Pasal 16) | Hanya field minimum: NIP, nama, email opsional, peran. NIK peserta tidak dikumpulkan (keputusan referensi dipertahankan) | Diterapkan |
@@ -38,16 +36,17 @@ Rujukan pasal di bawah perlu diverifikasi tim hukum.
 | Data | Lokasi | Tujuan | Retensi | Kontrol |
 |---|---|---|---|---|
 | NIP, nama, email (opsional), peran | `users` | Autentikasi & otorisasi | Selama akun dibutuhkan + masa arsip (**JRA**) | NIP tersamar di tampilan & audit; tidak bisa dipakai lewat email |
-| Pangkat/golongan ruang, jabatan | `users` | Identifikasi pegawai saat memilih panitia | Selama akun dibutuhkan + masa arsip (**JRA**) | Hanya Super Admin yang melihat dan mengubah |
+| Pangkat/golongan ruang, jabatan, kapabilitas Admin | `users` | Identifikasi pegawai saat penugasan tim dan pelatihan (template daftar pegawai) | Selama akun dibutuhkan + masa arsip (**JRA**) | Hanya Super Admin yang mengubah; daftar tim untuk semua pegawai hanya menampilkan nama, jabatan, dan peran (tanpa NIP) |
+| Keanggotaan tim kerja (tim, tahun, peran) | `team_memberships` | Pembagian kerja dan transparansi beban kerja | Selama tahun anggaran + masa arsip (**JRA**) | Perubahan tercatat di audit log; dilihat semua pegawai sesuai keputusan K9 |
 | Hash kata sandi | `users.password` | Autentikasi | Selama akun ada | bcrypt; tidak pernah ditampilkan, di-log, atau di-flash |
-| Alamat IP, user agent, waktu akses | `sessions`, `audit_logs` | Keamanan & jejak audit | Sesi: maks. lama sesi. Audit: **JRA** (usulan 2 tahun) | Audit append-only; halaman log audit hanya untuk Super Admin dan tidak menampilkan IP maupun perangkat |
-| Data mitra (nama organisasi, wilayah kerja) | `partners` | Penerima SPF | Selama dibutuhkan | Bukan data pribadi; kontak pribadi mitra sengaja tidak disimpan; id akun pembuat dan pengubah disimpan; dikelola Super Admin; perubahan tercatat di audit log |
-| Data pelaksanaan dan pelatihan | `fiscal_years`, `academies`, `executions`, `trainings` | Perencanaan pelatihan | Selama dibutuhkan | Tidak memuat data pribadi peserta; id akun pembuat dan pengubah disimpan. Catatan perbaikan berupa teks bebas, sehingga jangan diisi data pribadi; isinya tidak masuk log audit |
-| Penugasan pegawai: panitia balai, admin utama Digitalent, pembuat SPF | `execution_committees`, `training_admins`, `facilitation_letters` | Pembagian tugas pelatihan dan riwayat kepanitiaan (B26, B30) | Selama data pelatihan dibutuhkan + masa arsip (**JRA**) | Diubah Super Admin; nama tampil bagi pegawai yang login; detail kepanitiaan hanya untuk Super Admin; nama tidak masuk log audit |
-| Nama dan institusi pengajar | `training_instructors` | Pencatatan pengajar pelatihan (B31) | Selama data pelatihan dibutuhkan + masa arsip (**JRA**) | Tanpa honor, kontak, dan nomor identitas; tampil bagi pegawai yang login; tidak masuk log audit. Pemberitahuan kepada pengajar **perlu konfirmasi** |
-| Tautan daftar peserta | `trainings.participant_list_url` | Membuka daftar peserta di *spreadsheet* (B32) | Selama data pelatihan dibutuhkan | Dibuka Super Admin dan admin utama pelatihan itu lewat server, dan setiap pembukaan dicatat (B51); isi daftar tidak disimpan; akses berkas diatur di platform penyedia. Lokasi penyimpanan berkas di luar negeri **perlu ditinjau** (Pasal 56) |
-| Tautan bukti pertanggungjawaban dan alasan tidak berlaku | `accountability_items` | Kelengkapan BA, SK, ST, dan bukti lain | Selama data pelatihan dibutuhkan + masa arsip (**JRA**) | Berkasnya dapat memuat data peserta, sehingga tautannya hanya tampil bagi Super Admin dan admin utama pelatihan itu; tautan dan alasan tidak masuk log audit; akses berkas diatur di platform penyedia |
-| Hasil peserta berupa jumlah (L, P, total) dan indikator PK | `training_results`, `performance_indicators` | Rekap hasil dan capaian kinerja (B8, B13) | Selama data pelatihan dibutuhkan + masa arsip (**JRA**) | Tidak memuat nama atau identitas peserta. Jumlah yang sangat kecil masih dapat mengarah ke orang tertentu bila digabung dengan sumber lain; tampil bagi pegawai yang login |
+| Alamat IP, user agent, waktu akses | `sessions`, `audit_logs` | Keamanan & jejak audit | Sesi: maks. lama sesi. Audit: **JRA** (usulan 2 tahun) | Audit append-only; akses dibatasi Super Admin (modul audit direncanakan) |
+| Id akun pengubah pengaturan dan ketentuan SOP | `settings.updated_by`, `sop_provisions.created_by/updated_by`, `audit_logs` | Akuntabilitas perubahan konfigurasi | Mengikuti audit (**JRA**) | Hanya id akun; isi pengaturan dan ketentuan (link, nomor SOP, angka hari) bukan data pribadi |
+| Link daftar peserta pelatihan (tautan ke Google Sheet berisi data peserta) | `trainings.participant_list_url` | Pemantauan peserta oleh panitia | Mengikuti data pelatihan (**JRA**) | Hanya tautan yang disimpan, bukan isi Sheet; baru dapat diisi setelah pendaftaran ditutup; terlihat semua pegawai (K9). Hak akses berkas mengikuti aturan platform penyedia dan diatur pemilik berkas (K14) |
+| Penugasan pegawai pada pelatihan (Admin/Panitia) dan alasan force | `training_assignments` | Pembagian kerja, hak Admin per pelatihan, dan pemantauan beban kerja | Mengikuti data pelatihan (**JRA**) | Diatur Ketua tim terkait/Super Admin; dilihat semua pegawai (K9) tanpa NIP; alasan force berupa teks bebas yang tidak meminta data pribadi; perubahan tercatat di audit log |
+| Template WA kustom (teks buatan anggota) | `message_templates` | Pesan informasi pelatihan ke grup WA peserta | Mengikuti data pelatihan (**JRA**) | Hanya pemilik yang melihat dan mengubahnya; berisi teks pengumuman dan placeholder, tidak diminta memuat data pribadi; tidak ada pengiriman otomatis ke WhatsApp |
+| Dokumen administrasi BAP/SK/ST (nomor, tanggal, link berkas, penanggung jawab) | `administrative_documents` | Kelengkapan administrasi pelatihan (K3) | Mengikuti data pelatihan (**JRA**) | Hanya link yang disimpan; berkas (yang dapat memuat data peserta) tetap di penyimpanan kantor dengan hak aksesnya sendiri; tanpa unggah; perubahan dan delegasi tercatat di audit log |
+| Data mitra (nama organisasi, wilayah kerja) | `partners` | Mitra pelaksana pelatihan dan zona waktu template WA (K18) | Selama dibutuhkan | Bukan data pribadi; kontak pribadi mitra sengaja tidak disimpan; dikelola Super Admin, Ketua, dan pegawai bertanda Admin; perubahan tercatat di audit log |
+| Id akun penyusun dan pemfinalisasi pelatihan | `trainings.created_by/updated_by/finalized_by`, `learning_paths.created_by`, `audit_logs` | Akuntabilitas perubahan pelatihan | Mengikuti audit (**JRA**) | Hanya id akun |
 | Data peserta pelatihan | Belum ada | Administrasi pelatihan | — | Menunggu data dukung & penilaian dampak |
 
 ## Aturan teknis yang wajib dipatuhi

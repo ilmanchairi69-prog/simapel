@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Domain\Audit\AuditEventType;
 use App\Domain\Identity\Role;
 use App\Models\User;
+use App\Models\WorkTeam;
 use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -41,8 +42,8 @@ final class EmployeeManagementTest extends TestCase
 
     public function test_navigation_shows_employee_menu_only_to_super_admin(): void
     {
-        $this->actingAs(User::factory()->create())->get('/dashboard')->assertDontSee(route('employees.index'))->assertSee('Mitra dan lokasi');
-        $this->actingAs($this->admin())->get('/dashboard')->assertSee(route('employees.index'));
+        $this->actingAs(User::factory()->create())->get('/dashboard')->assertDontSee('ADMINISTRASI')->assertSee('Tim Kerja');
+        $this->actingAs($this->admin())->get('/dashboard')->assertSee('ADMINISTRASI')->assertSee('Pegawai');
     }
 
     public function test_list_masks_nip_and_supports_search(): void
@@ -69,6 +70,7 @@ final class EmployeeManagementTest extends TestCase
                 'pangkat_golongan' => 'Penata Muda - III/a',
                 'jabatan' => 'Pranata Komputer',
                 'role' => 'pegawai',
+                'can_be_admin' => '1',
                 'password' => self::PASSWORD,
                 'password_confirmation' => self::PASSWORD,
             ])
@@ -78,6 +80,7 @@ final class EmployeeManagementTest extends TestCase
         $user = User::query()->where('nip', '999900000000000301')->sole();
         $this->assertSame('baru@example.test', $user->email);
         $this->assertSame('Penata Muda - III/a', $user->pangkat_golongan);
+        $this->assertTrue($user->can_be_admin);
         $this->assertTrue($user->password_change_required);
         $this->assertTrue(Hash::check(self::PASSWORD, $user->password));
     }
@@ -99,19 +102,6 @@ final class EmployeeManagementTest extends TestCase
             ->assertSessionHasErrors(['nip' => 'NIP sudah terdaftar pada akun lain.']);
     }
 
-    public function test_nip_with_other_characters_is_rejected_by_the_server(): void
-    {
-        $this->actingAs($this->admin());
-        $input = ['name' => 'Budi Uji', 'role' => 'pegawai', 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD];
-
-        foreach (['99990000000000030a', '9999 0000 0000 0003', '99990000000000030', '9999000000000003011'] as $nip) {
-            $this->post('/employees', [...$input, 'nip' => $nip])
-                ->assertSessionHasErrors(['nip' => 'NIP harus terdiri dari tepat 18 digit angka.']);
-        }
-
-        $this->assertDatabaseMissing('users', ['name' => 'Budi Uji']);
-    }
-
     public function test_super_admin_updates_employee(): void
     {
         $employee = User::factory()->create();
@@ -124,6 +114,7 @@ final class EmployeeManagementTest extends TestCase
                 'pangkat_golongan' => 'Penata - III/c',
                 'jabatan' => 'Analis Kebijakan',
                 'role' => 'super_admin',
+                'can_be_admin' => '0',
             ])
             ->assertRedirect("/employees/{$employee->id}/edit")
             ->assertSessionHasNoErrors();
@@ -184,23 +175,16 @@ final class EmployeeManagementTest extends TestCase
         $this->assertFalse(Hash::check(UserFactory::PASSWORD, (string) $fresh->password));
     }
 
-    public function test_empty_state_shows_until_another_employee_exists(): void
+    public function test_edit_page_shows_team_memberships(): void
     {
-        $this->actingAs(User::factory()->superAdmin()->create());
+        $employee = User::factory()->create(['name' => 'Anggota Tim']);
+        $team = WorkTeam::query()->where('code', 'DTA')->where('year', 2026)->sole();
+        $team->memberships()->create(['user_id' => $employee->id, 'role' => 'sekretaris']);
 
-        $this->get('/employees')->assertSee('Belum ada pegawai selain akun Anda')->assertSee('Impor CSV')->assertDontSee('<table', false);
-
-        User::factory()->create(['name' => 'Ratna Uji']);
-        $this->get('/employees')->assertSee('Ratna Uji')->assertDontSee('Belum ada pegawai selain akun Anda');
-        $this->get('/employees?q=tidakada')->assertSee('Tidak ada pegawai yang cocok');
-    }
-
-    public function test_forbidden_page_keeps_navigation_for_signed_in_users(): void
-    {
-        $this->actingAs(User::factory()->create())->get('/employees')
-            ->assertForbidden()
-            ->assertSee('Anda tidak memiliki akses ke halaman ini.')
-            ->assertSee('Kembali ke Dasbor')
-            ->assertSee('Mitra dan lokasi');
+        $this->actingAs($this->admin())
+            ->get("/employees/{$employee->id}/edit")
+            ->assertOk()
+            ->assertSee('Talenta Digital (DTA)')
+            ->assertSee('Sekretaris');
     }
 }

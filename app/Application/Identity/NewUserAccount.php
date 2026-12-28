@@ -17,6 +17,7 @@ final readonly class NewUserAccount
         public Nip $nip,
         public EmployeeProfile $profile,
         public Role $role,
+        public bool $canBeAdmin,
         public string $passwordHash,
         public bool $passwordChangeRequired,
     ) {}

@@ -1,10 +1,11 @@
 <?php
 
-use App\Application\Shared\Exceptions\AccessDenied;
+use App\Application\Training\Exceptions\TrainingAccessDenied;
 use App\Domain\Shared\BusinessRuleViolation;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\TrackSiteVisit;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -19,7 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Global agar halaman 404 (di luar route) juga mendapat header keamanan.
         $middleware->append(SecurityHeaders::class);
-        $middleware->web(append: [EnsureAccountIsActive::class]);
+        $middleware->web(append: [EnsureAccountIsActive::class, TrackSiteVisit::class]);
         $middleware->alias(['password.change-required' => RequirePasswordChange::class]);
         $middleware->redirectGuestsTo(fn (): string => route('login'));
         $middleware->redirectUsersTo(fn (): string => route('dashboard'));
@@ -29,8 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
 
-        // Use case menolak pelaku yang tidak berhak: tampilkan sebagai 403 biasa.
-        $exceptions->render(fn (AccessDenied $denied) => abort(403));
+        // Use case menolak aksi pelatihan yang tidak berhak: tampilkan sebagai 403 biasa.
+        $exceptions->render(fn (TrainingAccessDenied $denied) => abort(403));
 
         // Pelanggaran aturan bisnis adalah kesalahan input pengguna: tampilkan di formulir, jangan dilaporkan sebagai error.
         $exceptions->dontReport(BusinessRuleViolation::class);

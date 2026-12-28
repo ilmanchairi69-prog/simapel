@@ -2,123 +2,138 @@
 
 namespace App\Http\Controllers;
 
-use App\Domain\Execution\Training;
-use App\Domain\Execution\TrainingStatus;
-use App\Domain\FiscalYear\FiscalYear;
-use App\Http\Support\MonitoredYear;
-use App\Http\Support\SelectedFiscalYear;
-use App\Http\Support\TimelineChoice;
-use App\Http\Support\TrainingFilter;
-use App\Http\Support\TrainingSummary;
-use App\Models\AcademyRecord;
-use App\Models\ExecutionRecord;
-use App\Models\FiscalYearRecord;
-use App\Models\PartnerRecord;
-use App\Models\PerformanceIndicatorRecord;
-use App\Models\ThemeRecord;
+use App\Application\Administration\DashboardOverview;
 use App\Models\TrainingRecord;
 use App\Models\User;
-use App\View\ScheduleCounts;
-use App\View\TimelineGroup;
-use App\View\TimelineRow;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
-/**
- * Dasbor: tindakan teratas, linimasa, pelatihan yang berjalan, capaian PK, dan rekap hasil.
- */
 final class DashboardController extends Controller
 {
-    public function __invoke(Request $request, SelectedFiscalYear $selected, MonitoredYear $monitored): View
+    public function __invoke(Request $request, DashboardOverview $overview): View
     {
-        $year = $monitored->year();
-        $thisYear = $selected->all()->firstWhere('year', CarbonImmutable::now()->year);
-        $canManage = $request->user()?->can('manage-organization') === true;
+        /** @var User $user */
+        $user = $request->user();
 
-        return view('dashboard.index', [
+        $today = CarbonImmutable::now('Asia/Jakarta')->startOfDay();
+        $year = (int) $today->format('Y');
+        $month = (int) $today->format('n');
+
+        $yearTrainings = TrainingRecord::query()
+            ->where(function ($q) use ($year): void {
+                $q->whereYear('training_start', $year)
+                    ->orWhere(function ($sub) use ($year): void {
+                        $sub->whereNull('training_start')
+                            ->whereYear('registration_start', $year);
+                    });
+            })
+            ->get(['training_start', 'registration_start']);
+
+        $endOfMonth = $today->endOfMonth();
+
+        $calKpi = [
             'year' => $year,
-            'monitored' => $monitored,
-            'canManage' => $canManage,
-            'inactiveYear' => $canManage && $thisYear?->isActive() === false ? $thisYear : null,
-            'steps' => $canManage ? $this->setupSteps($request) : [],
-            'indicators' => $year === null ? collect() : PerformanceIndicatorRecord::query()->where('fiscal_year_id', $year->id)->with('academy')->orderBy('id')->get(),
-            ...($year === null || $monitored->executions()->isEmpty() ? ['window' => null] : $this->monitoring($request, $year, $monitored, $canManage)),
-        ]);
-    }
+            'monthName' => $today->translatedFormat('F'),
+            'total' => $yearTrainings->count(),
+            'upcoming' => $yearTrainings->filter(function (TrainingRecord $r) use ($today, $endOfMonth): bool {
+                $d = $r->training_start ?? $r->registration_start;
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function monitoring(Request $request, FiscalYearRecord $year, MonitoredYear $monitored, bool $canManage): array
-    {
-        $today = CarbonImmutable::today();
-        $filter = TrainingFilter::from($request, $year);
-        $window = TimelineChoice::fromKey($year, $request->string('rentang')->toString());
-        $trainings = $filter->apply($monitored->trainings());
-        $active = $trainings->whereNull('cancelled_at');
-        $summary = new TrainingSummary($trainings);
+                return $d !== null && $d->greaterThanOrEqualTo($today) && $d->lessThanOrEqualTo($endOfMonth);
+            })->count(),
+            'thisMonth' => $yearTrainings->filter(function (TrainingRecord $r) use ($year, $month): bool {
+                $d = $r->training_start ?? $r->registration_start;
 
-        return [
-            'window' => $window,
-            'actions' => $canManage ? $monitored->actions() : null,
-            'filter' => $filter,
-            'incomplete' => $canManage && FiscalYear::isClosingReminderDue($year->year, $today) ? $this->incomplete($monitored) : collect(),
-            'closingDate' => CarbonImmutable::instance(FiscalYear::closingDateOf($year->year)),
-            'groups' => TimelineGroup::build(TimelineRow::build($trainings, $window)),
-            'counts' => ScheduleCounts::perDay($trainings, $year),
-            'registrations' => $this->registrations($active, $today),
-            'ongoing' => $summary->having(TrainingStatus::Ongoing)->sortBy([['starts_on', 'desc'], ['id', 'asc']]),
-            'summary' => $summary,
-            'opened' => $monitored->trainings()->firstWhere('id', $request->integer('pertanggungjawaban')),
+                return $d !== null && (int) $d->format('Y') === $year && (int) $d->format('n') === $month;
+            })->count(),
         ];
-    }
 
-    /**
-     * Pelatihan yang pendaftarannya dibuka hari ini, dari yang paling dekat tutup.
-     *
-     * @param  Collection<int, TrainingRecord>  $trainings
-     * @return Collection<int, array{training: TrainingRecord, closesOn: CarbonImmutable}>
-     */
-    private function registrations(Collection $trainings, CarbonImmutable $today): Collection
-    {
-        $open = [];
+        $delegationRequests = [];
+        $isSuperAdmin = $user->role->isSuperAdmin();
+        $ketuaTeamIds = \Illuminate\Support\Facades\DB::table('team_memberships')
+            ->where('user_id', $user->id)
+            ->where('role', 'ketua')
+            ->pluck('work_team_id')
+            ->all();
 
-        foreach ($trainings as $training) {
-            $closesOn = $training->waves->filter(fn ($wave): bool => Training::isRegistrationOpen($today, [$wave->period()]))->max('closes_on');
-
-            if ($closesOn instanceof CarbonImmutable) {
-                $open[] = ['training' => $training, 'closesOn' => $closesOn];
+        if ($isSuperAdmin || $ketuaTeamIds !== []) {
+            $unassignedDocs = \Illuminate\Support\Facades\DB::table('administrative_documents as d')
+                ->join('trainings as t', 't.id', '=', 'd.training_id')
+                ->whereNull('d.assignee_id')
+                ->select(['d.id', 'd.training_id', 'd.type', 't.name as training_name', 't.work_team_id'])
+                ->get();
+            foreach ($unassignedDocs as $uDoc) {
+                if (! \Illuminate\Support\Facades\Cache::has('simapel_doc_req_'.$uDoc->id)) {
+                    continue;
+                }
+                if ($isSuperAdmin || in_array((int) $uDoc->work_team_id, array_map('intval', $ketuaTeamIds), true)) {
+                    $delegationRequests[] = [
+                        'training_id' => $uDoc->training_id,
+                        'training_name' => $uDoc->training_name,
+                        'doc_label' => strtoupper((string) $uDoc->type),
+                    ];
+                }
             }
         }
 
-        return collect($open)->sortBy(fn (array $row): int => $row['closesOn']->getTimestamp())->values();
-    }
+        $secretaryReminders = [];
+        $sekretarisTeamIds = \Illuminate\Support\Facades\DB::table('team_memberships')
+            ->where('user_id', $user->id)
+            ->where('role', 'sekretaris')
+            ->pluck('work_team_id')
+            ->all();
 
-    /**
-     * Pelatihan yang buktinya belum lengkap menjelang tutup buku. Tidak mengikuti penyaring.
-     *
-     * @return Collection<int, TrainingRecord>
-     */
-    private function incomplete(MonitoredYear $monitored): Collection
-    {
-        return $monitored->trainings()->whereNull('cancelled_at')->reject(fn (TrainingRecord $training): bool => $training->completeness()->isComplete())->values()->toBase();
-    }
+        if ($sekretarisTeamIds !== []) {
+            $pendingDocs = \Illuminate\Support\Facades\DB::table('administrative_documents as d')
+                ->join('trainings as t', 't.id', '=', 'd.training_id')
+                ->whereIn('t.work_team_id', array_map('intval', $sekretarisTeamIds))
+                ->whereIn('d.status', ['belum', 'dalam_proses'])
+                ->select(['d.id as doc_id', 'd.training_id', 'd.type', 'd.status', 't.name as training_name'])
+                ->limit(15)
+                ->get();
+            foreach ($pendingDocs as $pDoc) {
+                $secretaryReminders[] = [
+                    'training_id' => $pDoc->training_id,
+                    'doc_id' => $pDoc->doc_id,
+                    'training_name' => $pDoc->training_name,
+                    'doc_label' => strtoupper((string) $pDoc->type),
+                    'status_label' => $pDoc->status === 'dalam_proses' ? 'Dalam proses' : 'Belum',
+                ];
+            }
+        }
 
-    /**
-     * @return list<array{url: string, label: string, note: string, done: bool}> Kosong bila semuanya sudah dikerjakan
-     */
-    private function setupSteps(Request $request): array
-    {
-        $steps = [
-            ['url' => route('fiscal-years.index'), 'label' => 'Siapkan tahun anggaran dan akademi', 'note' => 'Pilihan akademi mengikuti tahun anggarannya.', 'done' => AcademyRecord::query()->exists()],
-            ['url' => route('themes.index'), 'label' => 'Tambah tema pelatihan', 'note' => 'Tema dipilih dari daftar saat menyusun pelatihan.', 'done' => ThemeRecord::query()->exists()],
-            ['url' => route('partners.index'), 'label' => 'Tambah mitra', 'note' => 'Diperlukan sebagai penerima SPF.', 'done' => PartnerRecord::query()->exists()],
-            ['url' => route('employees.index'), 'label' => 'Tambah pegawai untuk panitia', 'note' => 'Pegawai dipilih saat menyusun panitia.', 'done' => User::query()->whereKeyNot($request->user()?->getAuthIdentifier())->exists()],
-            ['url' => route('executions.create'), 'label' => 'Tambah pelaksanaan', 'note' => 'Buat periode dan lokasi beserta daftar pelatihan di dalamnya.', 'done' => ExecutionRecord::query()->exists()],
-        ];
+        $ketuaReminders = [];
+        if ($ketuaTeamIds !== []) {
+            $h3Limit = $today->addDays(3)->toDateString();
+            $ketuaDocs = \Illuminate\Support\Facades\DB::table('administrative_documents as d')
+                ->join('trainings as t', 't.id', '=', 'd.training_id')
+                ->whereIn('t.work_team_id', array_map('intval', $ketuaTeamIds))
+                ->whereIn('d.status', ['belum', 'dalam_proses'])
+                ->whereNotNull('t.registration_end')
+                ->whereDate('t.registration_end', '<=', $h3Limit)
+                ->orderBy('t.registration_end')
+                ->select(['d.id as doc_id', 'd.training_id', 'd.type', 'd.status', 't.name as training_name', 't.registration_end'])
+                ->limit(15)
+                ->get();
 
-        return array_all($steps, fn (array $step): bool => $step['done']) ? [] : $steps;
+            foreach ($ketuaDocs as $kDoc) {
+                $ketuaReminders[] = [
+                    'training_id' => $kDoc->training_id,
+                    'training_name' => $kDoc->training_name,
+                    'doc_label' => strtoupper((string) $kDoc->type),
+                    'status_label' => $kDoc->status === 'dalam_proses' ? 'Dalam proses' : 'Belum',
+                    'deadline_label' => \Carbon\CarbonImmutable::parse($kDoc->registration_end)->locale('id')->translatedFormat('d M Y'),
+                ];
+            }
+        }
+
+        return view('dashboard.index', [
+            'user' => $user,
+            'overview' => $overview->for($user->id),
+            'calKpi' => $calKpi,
+            'delegationRequests' => $delegationRequests,
+            'secretaryReminders' => $secretaryReminders,
+            'ketuaReminders' => $ketuaReminders,
+        ]);
     }
 }

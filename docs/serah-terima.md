@@ -2,32 +2,32 @@
 
 Dokumen ini adalah titik awal bagi siapa pun yang melanjutkan proyek. Perbarui di setiap PR yang mengubah status.
 
-## Status saat ini (28 Desember 2026): versi 0.2.0, seluruh 8 tahap selesai
-
-Alur bisnis disusun ulang dari awal. Rancangannya ada di [proses-bisnis/alur-bisnis-baru.md](proses-bisnis/alur-bisnis-baru.md), dan tahap pembangunannya di [rencana-demo.md](rencana-demo.md). Modul bisnis versi 0.1.0 sudah dihapus (ADR 0012) dan hanya tersedia melalui tag `v0.1.0`. SIMAPEL belum pernah dipasang dan belum berisi data asli.
+## Status saat ini (7 November 2026): MVP-1 siap UAT (versi 0.1.0)
 
 | Area | Status |
 |---|---|
-| Fondasi teknis, clean architecture, CI | Dipertahankan |
-| Login NIP, keamanan akun, log audit | Dipertahankan |
-| Pegawai dan mitra | Dipertahankan, disederhanakan |
-| Tahap 1: pembersihan modul lama | Selesai dan sudah di-merge |
-| Tahap 2: tema terang | Selesai dan sudah di-merge ([perubahan 0024](perubahan/0024-tema-terang.md)); acuan [72 layar](desain/stitch/README.md) |
-| Tahap 3: tahun anggaran, pelaksanaan, pelatihan | Selesai dan sudah di-merge ([perubahan 0025](perubahan/0025-pelaksanaan-dan-pelatihan.md)) |
-| Tahap 4: pendaftaran dan persiapan | Selesai dan sudah di-merge ([perubahan 0026](perubahan/0026-pendaftaran-dan-persiapan.md)) |
-| Tahap 5: pertanggungjawaban | Selesai dan sudah di-merge ([perubahan 0027](perubahan/0027-pertanggungjawaban.md)) |
-| Tahap 6: hasil dan PK | Selesai dan sudah di-merge ([perubahan 0028](perubahan/0028-hasil-dan-pk.md)) |
-| Tahap 7: kalender dan dasbor | Selesai dan sudah di-merge ([perubahan 0029](perubahan/0029-kalender-dan-dasbor.md)) |
-| Perbaikan dari uji manual | Selesai dan sudah di-merge ([perubahan 0030](perubahan/0030-kriteria-onboarding-akademi.md) sampai [0038](perubahan/0038-spf-tidak-diperlukan.md)) |
-| Tahap 8: uji seluruh alur dan dokumentasi | Selesai dan sudah di-merge: uji alur penuh ([perubahan 0039](perubahan/0039-alur-penuh.md)), dokumentasi teknis, laporan pengembangan, dan panduan pengguna ([perubahan 0040](perubahan/0040-dokumentasi-akhir.md)) |
-| Assessment dan sertifikat | Ditunda (ADR 0007) |
+| Fondasi teknis (Laravel 13, PHP 8.5, MySQL 8.4, Docker) | Selesai |
+| Clean architecture + uji arsitektur | Selesai |
+| Autentikasi NIP, keamanan akun, audit login | Selesai |
+| Tema UI referensi, layout, halaman galat | Selesai |
+| Pengujian: 418 PHPUnit, coverage 98%, 41 uji UI Playwright, 17 uji resolver | Selesai |
+| CI/CD GitHub Actions (CI + rilis image) | Siap; berjalan setelah repository remote dibuat |
+| Pegawai, tim kerja, model peran berlapis (langkah 1) | Selesai (PR `feat/peran-pegawai-tim`, ADR 0008) |
+| Pengaturan link dan ketentuan SOP berversi (langkah 2) | Selesai (PR `feat/pengaturan`, ADR 0010); draf 2026 menunggu tinjauan Super Admin |
+| Pelatihan Draft → Final dan learning path (langkah 3) | Selesai (PR `feat/pelatihan`, ADR 0009) |
+| Penugasan Admin/Panitia dan bentrok jadwal (langkah 4) | Selesai (PR `feat/penugasan`) |
+| Template WA (langkah 5) | Selesai (PR `feat/template-wa`) |
+| Administrasi BAP/SK/ST, peringatan, dashboard (langkah 6) | Selesai (PR `feat/administrasi-peringatan`) |
+| Mitra, wilayah kerja, jam penutupan pendaftaran (K18) | Selesai (PR `feat/mitra-wilayah-kerja`, ADR 0011) |
+| Pemetaan beban kerja (langkah 7) | Selesai (PR `feat/beban-kerja`) |
+| UAT dan rilis MVP-1 (langkah 8) | Siap UAT: `make demo`, [mvp-1/uat.md](mvp-1/uat.md), [mvp-1/panduan-pengguna.md](mvp-1/panduan-pengguna.md); tag `v0.1.0` menunggu persetujuan |
+| SOP Builder dan alur tahap SOP | Ditunda dari MVP-1 |
+| Assessment & sertifikat | Ditunda (ADR 0007) |
 | Continuous Delivery (deploy) | Menunggu informasi server |
 
 ## Keputusan pemilik proyek
 
-Keputusan yang berlaku untuk alur baru adalah B1 sampai B83 di [alur bisnis baru](proses-bisnis/alur-bisnis-baru.md). Butir 7 sampai 14 di bawah hanya riwayat versi 0.1.0.
-
-Tanggal keputusan awal: 4 November 2026.
+Tanggal keputusan: 4 November 2026.
 
 1. Laravel memakai versi terbaik dari sisi keamanan, yaitu Laravel 13 dengan PHP 8.5 (ADR 0001).
 2. Teknologi database sama dengan referensi, yaitu MySQL (8.4 LTS, ADR 0002). Skema dan migrasi data diputuskan setelah data dukung diterima.
@@ -69,14 +69,11 @@ Tanggal keputusan awal: 4 November 2026.
     - bentrok beban kerja mengecualikan Ketua;
     - Sekretaris dinilai bentrok bila beririsan dengan tugas Admin/Panitia di pelatihan lain.
 
-## Langkah berikutnya
+## Langkah setelah MVP-1
 
-1. Merge PR rilis, lalu terbitkan tag `v0.2.0` sesuai [perubahan 0041](perubahan/0041-rilis-0.2.0.md).
-2. Jawab bagian "Perlu konfirmasi" di [perubahan 0029](perubahan/0029-kalender-dan-dasbor.md) dan [perubahan 0030](perubahan/0030-kriteria-onboarding-akademi.md).
-3. Tinjau [panduan pengguna](panduan/panduan-pengguna.md) dan [dokumen Word](word/).
-4. Jawab pertanyaan terbuka T1 sampai T9 di [alur bisnis baru](proses-bisnis/alur-bisnis-baru.md), terutama daftar indikator dan target PK 2026 (T2) untuk mengisi halaman Target PK.
-5. Jawab pertanyaan pada masukan P1 dan P2 di [rencana-pengembangan.md](rencana-pengembangan.md) sebelum fiturnya dibuat.
-6. Rancang pembatasan peran dan lengkapi checklist di [keamanan.md](keamanan.md) sebelum memasukkan data asli.
+1. Jalankan UAT dengan [mvp-1/uat.md](mvp-1/uat.md), lalu catat temuan sebagai issue atau PR perbaikan.
+2. Tinjau butir keamanan dan PDP yang belum terpenuhi di [perubahan/0017-uat-rilis-mvp-1.md](perubahan/0017-uat-rilis-mvp-1.md) sebelum memasukkan data nyata.
+3. Siapkan server production di Indonesia, lalu lengkapi checklist pengerasan di [keamanan.md](keamanan.md).
 
 ## Cara melanjutkan
 
@@ -85,10 +82,18 @@ Tanggal keputusan awal: 4 November 2026.
 3. Buat branch dari `main`, kerjakan satu modul, dan ikuti Definition of Done di `AGENTS.md`.
 4. Tambahkan catatan di `docs/perubahan/` dan entri `CHANGELOG.md`, lalu buka PR.
 
+## Rencana MVP-1
+
+Problem statement pemilik proyek ("Simapel Business Story" + "Additional Features V.1" dan "V.2") dan keputusan 7 November 2026 menggantikan usulan urutan modul sebelumnya. Langkah, kriteria selesai, dan prompt per langkah ada di [mvp-1/panduan.md](mvp-1/panduan.md).
+
+Ringkasnya, model organisasi berubah menjadi tim kerja (KDD, ASN Digital, DTA) dengan Ketua/Sekretaris/Anggota. Pusat proses MVP-1 adalah informasi pelatihan (draft → final), penugasan Admin/Panitia dengan peringatan bentrok, template WA, kelengkapan BAP/SK/ST, dan pemetaan beban kerja. Alur tahap SOP dari referensi ditunda; MVP-1 menyimpan ketentuan SOP berversi per tim kerja per tahun anggaran (link SOP dan tenggat administratif), dan setiap pelatihan menyimpan salinan ketentuan saat difinalisasi.
+
 ## Pertanyaan terbuka
 
 | Topik | Pertanyaan | Pemilik |
 |---|---|---|
+| Data | Daftar pegawai dan komposisi tim diinput lewat aplikasi (impor CSV), bukan lewat repository | Pemilik proyek |
+| SOP | Tinjau draf ketentuan 2026 di menu Pengaturan: lampirkan link SOP, konfirmasi BAP H+5 dan ST H+6 (KDD) serta ST H+4 (ASN), lalu berlakukan | Pemilik proyek |
 | PDP | Dasar pemrosesan, PPDP, retensi (JRA), teks pemberitahuan privasi | Hukum/PPDP instansi |
 | GitHub | Paket akun (fitur protected branch di repo private butuh Pro/Team) | Pemilik proyek |
 | Deploy | Lokasi server (di Indonesia), akses jaringan, HTTPS, backup | Tim infrastruktur |
@@ -96,9 +101,10 @@ Tanggal keputusan awal: 4 November 2026.
 
 ## Batasan yang diketahui
 
-- MFA belum tersedia (usulan R6, ditunda).
+- MFA belum tersedia (usulan R6, ditunda untuk MVP 1).
+- Mengubah wilayah mitra tidak menggeser wilayah pelatihan yang sudah ada sampai pelatihan disimpan ulang; penggabungan mitra duplikat yang terlanjur ada belum tersedia.
+- Bentrok penugasan diperiksa saat penugasan dibuat; perubahan tanggal pelatihan sesudahnya hanya memunculkan badge bentrok, tanpa meminta alasan baru.
 - Uji UI berjalan dengan satu worker karena uji Super Admin berbagi satu sesi. Bila jumlah uji membuat waktu tunggu terlalu lama, pertimbangkan sesi admin per worker (perlu menyesuaikan batas login per IP di lingkungan e2e).
-- `make e2e` menulis akun dan data sintetis ke database lokal yang juga dipakai simulasi. Jalankan `make fresh` setelahnya bila database harus kosong.
 - Alarm otomatis untuk event keamanan belum tersedia.
 - Ukuran image production sekitar 590 MB (Debian). Optimasi ke Alpine dapat dikaji bila diperlukan.
 - `make` membutuhkan lingkungan Unix (macOS, Linux, WSL2). Perintah `docker compose` setara tercantum di [pengembangan.md](pengembangan.md).

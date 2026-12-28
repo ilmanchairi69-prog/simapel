@@ -25,7 +25,20 @@ final class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'nip' => ['required', 'string', 'regex:/\A[0-9]{18}\z/'],
+            'nip' => ['required', 'string', 'max:255', function (string $attribute, mixed $value, \Closure $fail): void {
+                $identifier = trim((string) $value);
+                if (str_contains($identifier, '@')) {
+                    if (filter_var($identifier, FILTER_VALIDATE_EMAIL) === false) {
+                        $fail('Format email tidak valid.');
+                    }
+
+                    return;
+                }
+
+                if (preg_match('/\A[0-9]{18}\z/', $identifier) !== 1) {
+                    $fail('Masukkan 18 digit NIP atau alamat email yang valid.');
+                }
+            }],
             'password' => ['required', 'string', 'max:255'],
         ];
     }
@@ -35,7 +48,7 @@ final class LoginRequest extends FormRequest
      */
     public function messages(): array
     {
-        return ['nip.regex' => 'NIP harus terdiri dari tepat 18 digit angka.'];
+        return [];
     }
 
     /**
@@ -43,7 +56,7 @@ final class LoginRequest extends FormRequest
      */
     public function attributes(): array
     {
-        return ['nip' => 'NIP', 'password' => 'kata sandi'];
+        return ['nip' => 'NIP atau Email', 'password' => 'kata sandi'];
     }
 
     /**
@@ -55,9 +68,15 @@ final class LoginRequest extends FormRequest
      */
     public function authenticate(AuditTrail $audit): void
     {
-        $nip = Nip::fromString($this->string('nip')->toString());
-        $throttleKey = 'login:'.hash('sha256', $nip->value.'|'.$this->ip());
+        $rawIdentifier = trim($this->string('nip')->toString());
+        $isEmail = str_contains($rawIdentifier, '@');
+        $normalizedIdentifier = $isEmail ? mb_strtolower($rawIdentifier) : Nip::fromString($rawIdentifier)->value;
+
+        $throttleKey = 'login:'.hash('sha256', $normalizedIdentifier.'|'.$this->ip());
         $maxAttempts = (int) config('simapel.login.max_attempts');
+        $auditContext = $isEmail
+            ? ['email_hash' => hash('sha256', $normalizedIdentifier)]
+            : ['nip_masked' => Nip::fromString($normalizedIdentifier)->masked()];
 
         if (RateLimiter::tooManyAttempts($throttleKey, $maxAttempts)) {
             $seconds = RateLimiter::availableIn($throttleKey);
@@ -65,7 +84,7 @@ final class LoginRequest extends FormRequest
             $audit->record(new AuditEvent(
                 type: AuditEventType::LoginThrottled,
                 description: 'Percobaan login dibatasi karena melebihi batas.',
-                context: ['nip_masked' => $nip->masked(), 'retry_after_seconds' => $seconds],
+                context: $auditContext + ['retry_after_seconds' => $seconds],
             ));
             event(new Lockout($this));
 
@@ -74,11 +93,13 @@ final class LoginRequest extends FormRequest
             ]);
         }
 
-        $authenticated = Auth::attempt([
-            'nip' => $nip->value,
+        $credentials = [
+            $isEmail ? 'email' : 'nip' => $normalizedIdentifier,
             'password' => $this->string('password')->toString(),
             'is_active' => true,
-        ]);
+        ];
+
+        $authenticated = Auth::attempt($credentials);
 
         if (! $authenticated) {
             RateLimiter::hit($throttleKey, (int) config('simapel.login.decay_seconds'));
@@ -86,11 +107,11 @@ final class LoginRequest extends FormRequest
             $audit->record(new AuditEvent(
                 type: AuditEventType::LoginFailed,
                 description: 'Login gagal.',
-                context: ['nip_masked' => $nip->masked()],
+                context: $auditContext,
             ));
 
             throw ValidationException::withMessages([
-                'nip' => 'NIP atau kata sandi salah, atau akun tidak aktif.',
+                'nip' => 'NIP/Email atau kata sandi salah, atau akun tidak aktif.',
             ]);
         }
 

@@ -1,170 +1,154 @@
 # Alur proses dan diagram status
 
-Dokumen ini memuat alur dan status yang berlaku di aplikasi. Alasan dan keputusannya ada di [alur bisnis baru](../proses-bisnis/alur-bisnis-baru.md). Alur versi 0.1.0 dapat dibuka melalui tag `v0.1.0`.
+Diagram di bawah menggambarkan perilaku SIMAPEL 0.1.0. Aturan rincinya ada di Domain dan ADR terkait.
 
-## 1. Persiapan data dasar
-
-```mermaid
-flowchart LR
-    A["Operator: buat Super Admin<br/>lewat CLI"] --> B["Super Admin: masuk"]
-    B --> C["Tambah mitra"]
-    B --> H["Tambah tema pelatihan"]
-    B --> D["Tambah atau impor pegawai"]
-    B --> F["Tambah dan aktifkan<br/>tahun anggaran"]
-    F --> G["Tambah akademi"]
-    C & D & G & H --> E["Siap untuk mencatat pelaksanaan"]
-```
-
-## 2. Status akun
-
-```mermaid
-stateDiagram-v2
-    [*] --> WajibGantiSandi: akun dibuat dengan kata sandi awal
-    WajibGantiSandi --> Aktif: kata sandi diganti
-    Aktif --> WajibGantiSandi: kata sandi direset Super Admin
-    Aktif --> Nonaktif: dinonaktifkan, semua sesi diakhiri
-    WajibGantiSandi --> Nonaktif: dinonaktifkan
-    Nonaktif --> Aktif: diaktifkan kembali
-```
-
-Akun yang diaktifkan kembali tetap wajib mengganti kata sandi bila kewajiban itu belum dipenuhi.
-
-## 3. Mencatat pelaksanaan
+## 1. Alur proses MVP-1 (gambaran besar)
 
 ```mermaid
 flowchart TD
-    A["Isi lokasi dan tanggal periode"] --> B{"Ada pelaksanaan lain<br/>yang beririsan?"}
-    B -->|"Tidak"| D["Isi pelatihan"]
-    B -->|"Ya, lokasi berbeda"| I["Tampilkan sebagai informasi"] --> D
-    B -->|"Ya, lokasi sama"| C{"Tambahkan ke<br/>pelaksanaan itu?"}
-    C -->|"Dicentang"| E["Pelatihan masuk ke<br/>pelaksanaan yang dipilih"]
-    C -->|"Tidak"| D
-    D --> F{"Simpan draf atau ajukan?"}
-    F -->|"Draf"| G["Rencana: Draf"]
-    F -->|"Ajukan"| H["Rencana: Diajukan"]
+    A["Super Admin: tetapkan ketentuan SOP tim<br/>(Draf → Berlakukan)"] --> B["Ketua tim: buat draft pelatihan<br/>(boleh bertahap)"]
+    B --> C["Ketua tim: atur penugasan Admin & Panitia<br/>(alasan bila bentrok)"]
+    C --> D["Admin / Super Admin: lengkapi & finalisasi"]
+    D --> E["Sistem: salin ketentuan SOP<br/>+ buat dokumen BAP/SK/ST"]
+    E --> F["Panitia: bagikan Template WA<br/>ke grup peserta"]
+    E --> G["Ketua: delegasikan dokumen<br/>ke Sekretaris tim"]
+    G --> H["Sekretaris: perbarui dokumen<br/>sampai Selesai"]
+    D --> I["Admin: isi link daftar peserta<br/>setelah pendaftaran ditutup"]
+    F & H & I --> J["Semua pegawai: pantau dashboard,<br/>peringatan, dan beban kerja"]
 ```
 
-Tahun anggaran mengikuti tanggal mulai periode (B21). Bila tahun itu masih Persiapan, rencana hanya dapat disimpan sebagai draf.
+## 2. Status pelatihan
 
-## 4. Status rencana
+### Status administrasi (disimpan)
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Draf
-    Draf --> Diajukan: lengkap dan tahun anggaran aktif
-    Diajukan --> Ditetapkan: ditetapkan Super Admin
-    Diajukan --> Dikembalikan: catatan perbaikan wajib
-    Dikembalikan --> Diajukan: diajukan lagi
+    [*] --> Draft: Ketua/Super Admin membuat
+    Draft --> Draft: diubah (boleh belum lengkap)
+    Draft --> Final: Finalisasi (data lengkap)
+    Final --> Final: dilengkapi (tetap lengkap,<br/>tim & salinan SOP tetap)
+    note right of Final
+        Tidak dapat kembali ke Draft.
+        Saat finalisasi: salinan ketentuan SOP
+        disimpan dan BAP/SK/ST dibuat.
+    end note
+```
+
+### Status waktu (dihitung dari tanggal, tidak disimpan)
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> AkanDibuka: hari ini < awal pendaftaran
+    AkanDibuka --> Pendaftaran: awal pendaftaran
+    Pendaftaran --> PenetapanPeserta: setelah akhir pendaftaran
+    PenetapanPeserta --> Pelaksanaan: awal pelatihan
+    Pelaksanaan --> Selesai: setelah akhir pelatihan
+    Selesai --> [*]
+```
+
+Pelatihan yang keempat tanggalnya belum lengkap tampil "Jadwal belum lengkap".
+
+## 3. Status ketentuan SOP (ADR 0010)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draf: buat / salin dari tahun sebelumnya
+    Draf --> Draf: diubah
     Draf --> [*]: dihapus
+    Draf --> Berlaku: Berlakukan (wajib nomor + link SOP)
+    Berlaku --> Diganti: versi baru diberlakukan<br/>(mulai tanggal berlaku versi baru)
+    Diganti --> [*]
 ```
 
-Syarat pengajuan: wilayah, tanggal periode, dan tanggal setiap pelatihan sudah diisi. Rencana yang sedang diajukan tidak dapat diubah (B43).
+Resolver memilih ketentuan untuk (tim, tanggal) sebagai berikut:
+1. Versi Berlaku atau Diganti pada tahun yang sama dengan tanggal mulai berlaku ≤ tanggal tersebut; yang terakhir dipilih.
+2. Bila tidak ada, dipakai versi terakhir tahun sebelumnya (fallback), disertai badge "Ketentuan 20XX belum ditetapkan".
+3. Bila tetap tidak ada, hasilnya kosong dan badge "SOP belum dilampirkan" tampil.
 
-## 5. Status pelatihan
-
-Status dihitung dari tanggal hari ini (WIB) dan tidak disimpan.
-
-| Status | Syarat |
-|---|---|
-| Akan datang | Belum dimulai dan tidak ada gelombang pendaftaran yang dibuka hari ini |
-| Pendaftaran | Belum dimulai dan ada gelombang yang dibuka hari ini, termasuk hari buka dan hari tutup |
-| Berjalan | Hari ini di antara tanggal mulai dan tanggal selesai, termasuk keduanya |
-| Selesai | Hari ini setelah tanggal selesai |
-| Dibatalkan | Dibatalkan Super Admin setelah rencana ditetapkan; dapat dipulihkan |
-
-Bila gelombang masih dibuka saat pelatihan sudah dimulai, statusnya Berjalan dengan keterangan "Pendaftaran masih dibuka". Status Akan datang disertai tanggal pembukaan berikutnya bila ada (B54).
-
-## 6. Status SPF
+## 4. Status dokumen administrasi
 
 ```mermaid
 stateDiagram-v2
-    [*] --> BelumDibuat: mitra dipilih di formulir
-    BelumDibuat --> Draft
-    Draft --> Selesai
-    Selesai --> Terkirim
-    BelumDibuat --> TidakDiperlukan
+    [*] --> Belum: dibuat saat finalisasi
+    Belum --> DalamProses: diperbarui
+    Belum --> Selesai: nomor + tanggal + link diisi
+    DalamProses --> Selesai: nomor + tanggal + link diisi
+    Selesai --> DalamProses: dikoreksi
+    DalamProses --> Belum: dikoreksi
+    Selesai --> Belum: dikoreksi
 ```
 
-Setiap mitra memiliki satu SPF. Diagram menunjukkan urutan umum; statusnya dipilih pengguna dan dapat dikoreksi ke status mana pun. SPF tidak wajib; tanpa mitra penerima, tidak ada SPF yang dihitung (B50). SPF berstatus Tidak diperlukan juga tidak dihitung dan tidak menjadi tindakan (B82). Mitra yang SPF-nya sudah dikerjakan tidak dapat dilepas (B44).
+Delegasi (penanggung jawab) dapat diubah kapan saja oleh Ketua tim atau Super Admin, dan hanya kepada Sekretaris tim pelatihan.
 
-## 7. Tahun anggaran
+## 5. Garis waktu tenggat dan peringatan (contoh ketentuan DTA)
+
+Contoh: pendaftaran ditutup 10 Desember, pelatihan 15–17 Desember, ketentuan BAP H+1, SK/ST H+2, administrasi siap H+3.
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Persiapan: dibuat manual, atau otomatis mulai 15 Desember
-    Persiapan --> Aktif: diaktifkan Super Admin
+gantt
+    title Contoh tenggat (pendaftaran ditutup 10 Des)
+    dateFormat YYYY-MM-DD
+    axisFormat %d %b
+    section Pendaftaran
+    Pendaftaran                 :done, 2026-12-01, 2026-12-11
+    section Tenggat dokumen
+    BAP (H+1)                   :milestone, 2026-12-11, 0d
+    SK & ST (H+2)               :milestone, 2026-12-12, 0d
+    Administrasi siap (H+3)     :milestone, 2026-12-13, 0d
+    section Pelatihan
+    Pelaksanaan                 :active, 2026-12-15, 2026-12-18
 ```
 
-Pembuatan otomatis hanya berjalan bila tahun berjalan sudah tercatat dan tahun berikutnya belum ada.
+| Tanggal | Peringatan (bila dokumen belum Selesai) |
+|---|---|
+| 11 Des, 00.00–23.59 WIB | "BAP tenggat hari ini"; "Link peserta kosong" bila link belum diisi |
+| 12 Des | "BAP lewat tenggat", "SK/ST tenggat hari ini" |
+| 13 Des | BAP, SK, ST lewat tenggat (belum kritis) |
+| 14 Des dan seterusnya | "Administrasi kritis" (lewat tenggat administrasi siap) |
+| 15–17 Des | "Segera berakhir" (sedang berlangsung, sisa ≤ ambang hari) |
 
-## 8. Bukti pertanggungjawaban
+## 6. Finalisasi pelatihan (sequence)
 
 ```mermaid
-stateDiagram-v2
-    [*] --> BelumAda: disalin dari daftar bukti standar, atau ditambahkan
-    BelumAda --> Ada: tautan diisi
-    Ada --> BelumAda: tautan dikosongkan
-    BelumAda --> TidakBerlaku: alasan wajib
-    Ada --> TidakBerlaku: alasan wajib
-    TidakBerlaku --> BelumAda: diberlakukan kembali tanpa tautan
-    TidakBerlaku --> Ada: diberlakukan kembali dengan tautan
+sequenceDiagram
+    actor U as Admin / Super Admin
+    participant C as TrainingController
+    participant F as FinalizeTraining
+    participant R as Repository
+    participant S as ResolveSopProvision
+    participant D as Domain (Training)
+    U->>C: POST /trainings/{id}/finalize
+    C->>F: handle(actor, id)
+    F->>R: findForUpdate(id) [kunci baris]
+    F->>F: periksa hak (TrainingPermissions)
+    F->>S: ketentuan berlaku (tim, hari ini)
+    S-->>F: ketentuan / fallback / kosong
+    F->>D: finalize(salinan SOP)
+    D-->>F: Final (atau tolak: belum lengkap)
+    F->>R: simpan + buat BAP/SK/ST
+    F->>R: catat audit training.finalized
+    F-->>C: peringatan kesiapan (tidak memblokir)
+    C-->>U: redirect + pesan sukses / peringatan
 ```
 
-Status bukti dihitung dari tautan dan alasannya, tidak disimpan. Kelengkapan satu pelatihan menghitung:
-
-- SPF setiap mitra penerima, kecuali yang tidak diperlukan, lengkap bila berstatus Terkirim;
-- silabus;
-- bukti wajib tingkat pelaksanaan dan bukti wajib pelatihan itu; dan
-- bukti "wajib setelah selesai", mulai sehari setelah tanggal selesai.
-
-Bukti opsional dan bukti yang tidak berlaku tidak dihitung. Urutan BA, SK, dan ST Peserta tidak dikunci; urutan yang terlewati hanya diberi pemberitahuan.
-
-## 9. Hasil peserta dan capaian PK
+## 7. Penugasan dengan bentrok (sequence)
 
 ```mermaid
-stateDiagram-v2
-    [*] --> PerluDiisi: pelatihan selesai
-    PerluDiisi --> PerluDiisi: disimpan sebagian
-    PerluDiisi --> SudahDiisi: seluruh jumlah terisi
-    SudahDiisi --> PerluDiisi: salah satu jumlah dikosongkan
+sequenceDiagram
+    actor K as Ketua tim / Super Admin
+    participant U as UpdateTrainingAssignments
+    participant R as Repository
+    participant P as Domain (AssignmentPlan)
+    K->>U: centang Admin/Panitia (+ alasan opsional)
+    U->>R: kunci pelatihan, ambil penugasan sekarang
+    U->>R: penugasan lain yang beririsan (awal daftar s.d. akhir latih)
+    U->>P: selisih + kelayakan + bentrok
+    alt bentrok tanpa alasan
+        P-->>K: ditolak: sebut pegawai, peran, dan bentroknya
+    else valid
+        P-->>U: ditambah / dicabut (alasan pada yang bentrok)
+        U->>R: simpan + audit per penugasan
+        U-->>K: "Penugasan disimpan"
+    end
 ```
-
-Seluruh jumlah berarti pendaftar, diterima, *onboarding*, dan lulus. Pelatihan dengan sertifikasi juga memerlukan jumlah sertifikasi dan kompeten. Status pengisian dihitung, tidak disimpan. Angka 0 dibedakan dari kolom yang belum diisi.
-
-Jumlah setiap tahapan tidak boleh melebihi tahapan terisi sebelumnya, baik total, L, maupun P. Jumlah kompeten tidak boleh melebihi peserta sertifikasi. Peserta sertifikasi boleh melebihi jumlah lulus dan hanya diberi pemberitahuan.
-
-<!-- tabel: Rumus Hasil dan Capaian -->
-
-| Ukuran | Rumus |
-|---|---|
-| Persentase lulus | Lulus ÷ *onboarding* × 100% |
-| Persentase sertifikasi | Peserta sertifikasi ÷ lulus × 100% |
-| Persentase kompeten | Kompeten ÷ peserta sertifikasi × 100% |
-| Belum kompeten | Peserta sertifikasi − kompeten |
-| Capaian indikator PK | Realisasi ÷ target × 100% |
-
-Persentase dibulatkan satu angka desimal. Bila pembaginya kosong atau 0, hasilnya tidak dihitung. Realisasi PK selalu diisi manual; jumlah lulus dari hasil peserta hanya menjadi pembanding di formulir.
-
-## 10. Perlu tindakan
-
-Daftar ini dihitung dari keadaan data saat halaman dibuka dan tidak disimpan. Pelatihan yang dibatalkan tidak diperiksa.
-
-<!-- tabel: Syarat Munculnya Tindakan -->
-
-| Kelompok | Muncul bila |
-|---|---|
-| Rencana | Rencana berstatus Diajukan atau Dikembalikan |
-| BA, SK, dan ST Peserta | Salah satunya belum ada, mulai H-3 hari kerja |
-| SPF | Rencana sudah Ditetapkan dan SPF salah satu mitra belum Terkirim |
-| Bukti lain | ST Panitia atau silabus belum ada, mulai H-3 hari kerja; bukti wajib lain sejak pelatihan dimulai; laporan dan bukti "wajib setelah selesai" setelah hasil peserta terisi |
-| Hasil peserta | Pelatihan sudah selesai dan jumlahnya belum lengkap |
-
-<!-- tabel: Label Pengingat -->
-
-| Label pengingat | Jarak ke hari pertama pelatihan |
-|---|---|
-| Perlu disiapkan | 3 atau 2 hari kerja |
-| Prioritas | Paling lama 1 hari kerja |
-| Perlu dilengkapi | Pelatihan sudah dimulai |
-
-Hari kerja adalah Senin sampai Jumat. Hari libur nasional belum diperhitungkan.

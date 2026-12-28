@@ -17,7 +17,7 @@ final class LoginTest extends TestCase
     {
         $this->get('/login')
             ->assertOk()
-            ->assertSee('BLSDM Komdigi Yogyakarta')
+            ->assertSee('Masuk ke SIMAPEL')
             ->assertSee('name="nip"', false);
     }
 

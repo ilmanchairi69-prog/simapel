@@ -14,8 +14,6 @@ SIMAPEL memakai **clean architecture pragmatis** di atas konvensi Laravel. Tujua
  (Infrastructure, Models, Providers)
 ```
 
-<!-- tabel: Lapisan dan Ketergantungannya -->
-
 | Lapisan | Folder | Isi | Boleh bergantung pada |
 |---|---|---|---|
 | Domain | `app/Domain` | Value object (`Nip`), enum (`Role`, `AuditEventType`), kebijakan (`PasswordPolicy`), exception aturan bisnis | Domain saja |
@@ -31,14 +29,14 @@ Aturan ini **ditegakkan otomatis** oleh `tests/Architecture/LayerDependencyTest.
 
 ## Pemetaan dari aplikasi referensi
 
-| Referensi (`reference-simapel`) | SIMAPEL |
+| Referensi (`reference-simapel`) | SIMAPEL refactor |
 |---|---|
 | `app/Services/*Service` (logika + query + transaksi bercampur) | Use case di `app/Application/<Modul>`; aturan murni di `app/Domain/<Modul>` |
-| String peran tersebar (`'Super Admin Regional'`, `'admin_pelatihan'`) | Enum `Role` (ADR 0012) |
+| String peran tersebar (`'Super Admin Regional'`, `'admin_pelatihan'`) | Enum `Role` (global), `TeamRole` (tim kerja), kapabilitas `can_be_admin` (ADR 0008) |
 | Cek hak akses ditulis ulang di Blade | Policy/middleware di backend; view hanya menerima flag |
-| Filter "pelatihan terlihat" disalin di 4 controller | Satu penyaring bersama (`app/Http/Support/TrainingFilter`) dan query scope di model |
+| Filter "pelatihan terlihat" disalin di 4 controller | Satu query scope/repository per modul (direncanakan) |
 | Query langsung di controller untuk mutasi | Mutasi selalu lewat use case; controller boleh membaca untuk tampilan |
-| CSS inline di layout, `style=""` di view | `public/css/simapel.css` dan kelas utilitas |
+| CSS inline di layout, `style=""` di view | `public/css/simapel.css` (token sama) dan kelas utilitas |
 
 ## Aturan praktis
 
@@ -48,15 +46,15 @@ Aturan ini **ditegakkan otomatis** oleh `tests/Architecture/LayerDependencyTest.
 4. **Waktu diambil dari port `Clock`**, bukan `now()` di Domain/Application, agar tenggat SOP dapat diuji.
 5. **Validasi berlapis.** Form Request memvalidasi bentuk input, Domain/Application menegakkan aturan bisnis. Contohnya `PasswordPolicy`, yang dipakai web, CLI, dan use case sekaligus.
 
-## Menambah fitur (contoh: modul Pelaksanaan)
+## Menambah fitur (contoh: modul Pelatihan)
 
-Modul Pelaksanaan sudah mengikuti pola di bawah ini. Untuk contoh yang lebih kecil, lihat modul Mitra: hak akses diperiksa gate pada rute dan ditegakkan ulang oleh use case `SavePartner`.
+Modul Pelatihan (ADR 0009) adalah contoh lengkap pola di bawah ini, termasuk hak akses di Domain (`TrainingPermissions`) yang dipakai gate sekaligus ditegakkan ulang oleh use case.
 
-1. **Domain**: `app/Domain/Execution/` berisi value object, enum status, dan aturan tanpa framework, beserta unit test di `tests/Unit/Domain/Execution`.
-2. **Application**: use case `SaveExecution` dan `ReviewPlan` dengan input DTO, port `ExecutionRepository` di `Contracts`, serta unit test memakai fake di `tests/Support/Fakes`.
-3. **Infrastructure**: model Eloquent dan migrasi, `EloquentExecutionRepository`, binding di `AppServiceProvider::$bindings`, dan feature test persistensi.
-4. **Presentation**: Form Request, controller tipis, gate atau policy, route, dan view Blade yang memakai komponen CSS yang ada. Sertakan feature test HTTP.
-5. **UI test**: spec Playwright dengan tag area baru (`@pelaksanaan`), lalu daftarkan path baru di `e2e/impact-map.json`.
+1. **Domain**: `app/Domain/Training/` berisi value object, enum status, dan aturan tanpa framework (mis. penghitung tenggat), beserta unit test di `tests/Unit/Domain/Training`.
+2. **Application**: use case `CreateTraining` dengan input DTO, port `TrainingRepository` di `Contracts`, serta unit test memakai fake di `tests/Support/Fakes`.
+3. **Infrastructure**: model Eloquent dan migrasi, `EloquentTrainingRepository`, binding di `AppServiceProvider::$bindings`, dan feature test persistensi.
+4. **Presentation**: Form Request, controller tipis, policy, route, dan view Blade yang memakai komponen CSS yang ada. Sertakan feature test HTTP.
+5. **UI test**: spec Playwright dengan tag area baru (mis. `@training`), lalu daftarkan path baru di `e2e/impact-map.json`.
 6. **Dokumentasi**: `CHANGELOG.md`, `docs/perubahan/NNNN-*.md`, dan pembaruan dokumen terkait.
 
 ## Keputusan terkait

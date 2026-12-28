@@ -1,2 +1,4 @@
+# SIMAPEL adalah aplikasi internal. Semua halaman HTML menyatakan noindex,
+# nofollow agar mesin pencari tidak menampilkan halaman masuk atau URL internal.
 User-agent: *
-Disallow: /
+Allow: /

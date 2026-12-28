@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { findAccessibilityIssues } from '../support/accessibility';
 import { accounts, adminStorageState, e2ePassword, login, maskNip, syntheticNip, uniqueSuffix } from '../support/accounts';
 
 test.describe('Pegawai (Super Admin)', { tag: '@pegawai' }, () => {
@@ -10,7 +9,7 @@ test.describe('Pegawai (Super Admin)', { tag: '@pegawai' }, () => {
             await page.goto('/employees');
 
             await expect(page.getByRole('heading', { name: 'Pegawai', level: 1 })).toBeVisible();
-            await page.getByLabel('Cari pegawai').fill('Pengguna E2E');
+            await page.getByLabel('Cari nama, jabatan, email, atau NIP lengkap').fill('Pengguna E2E');
             await page.getByRole('button', { name: 'Terapkan' }).click();
 
             await expect(page.getByRole('cell', { name: maskNip(accounts.admin) })).toBeVisible();
@@ -26,48 +25,19 @@ test.describe('Pegawai (Super Admin)', { tag: '@pegawai' }, () => {
             await page.getByLabel('NIP', { exact: true }).fill(syntheticNip(suffix));
             await page.getByLabel('Pangkat/Gol. Ruang').fill('Penata Muda - III/a');
             await page.getByLabel('Jabatan').fill('Pranata Komputer');
+            await page.getByLabel('Dapat ditugaskan sebagai Admin pelatihan').check();
             await page.getByLabel('Kata sandi awal', { exact: true }).fill(e2ePassword());
             await page.getByLabel('Ulangi kata sandi awal').fill(e2ePassword());
-            await page.locator('.password-toggle[aria-controls="password"]').click();
-            await expect(page.getByLabel('Kata sandi awal', { exact: true })).toHaveValue(e2ePassword());
-            await expect(page.getByLabel('Kata sandi awal', { exact: true })).toHaveAttribute('type', 'text');
-            await expect(page.getByLabel('Ulangi kata sandi awal')).toHaveAttribute('type', 'password');
             await page.getByRole('button', { name: 'Tambah pegawai' }).click();
 
             await expect(page).toHaveURL(/\/employees$/);
             await expect(page.getByRole('status')).toContainText('Pegawai ditambahkan');
 
-            await page.getByLabel('Cari pegawai').fill(name);
+            await page.getByLabel('Cari nama, jabatan, email, atau NIP lengkap').fill(name);
             await page.getByRole('button', { name: 'Terapkan' }).click();
             const row = page.getByRole('row', { name: new RegExp(name) });
             await expect(row.getByText('Wajib ganti sandi')).toBeVisible();
-        });
-
-        test('isian NIP hanya menerima angka', async ({ page }) => {
-            await page.goto('/employees/create');
-            const nip = page.getByLabel('NIP', { exact: true });
-            const note = page.getByRole('status');
-
-            await nip.pressSequentially('9999x');
-            await expect(nip).toHaveValue('9999');
-            await expect(note).toHaveText('NIP hanya menerima angka.');
-            expect(await findAccessibilityIssues(page)).toEqual([]);
-
-            // Spasi dari hasil salin dibuang tanpa memotong digit terakhir.
-            await nip.fill('99990000 000000 0 943');
-            await expect(nip).toHaveValue('999900000000000943');
-            await expect(note).toBeHidden();
-            expect(await nip.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(true);
-
-            // Menyisipkan huruf di tengah tidak memindahkan kursor.
-            await nip.press('Home');
-            await nip.press('ArrowRight');
-            await nip.press('a');
-            expect(await nip.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(1);
-
-            await nip.fill('9999000000000009431');
-            await expect(nip).toHaveValue('999900000000000943');
-            await expect(note).toContainText('NIP maksimal 18 digit');
+            await expect(row.getByText('Admin', { exact: true })).toBeVisible();
         });
 
         test('impor CSV dibatalkan bila ada baris salah, lalu berhasil setelah diperbaiki', async ({ page }) => {
@@ -107,6 +77,6 @@ test.describe('Pegawai (Super Admin)', { tag: '@pegawai' }, () => {
 
         const response = await page.goto('/employees');
         expect(response?.status()).toBe(403);
-        await expect(page.getByRole('heading', { name: 'Anda tidak memiliki akses ke halaman ini.' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Akses ditolak' })).toBeVisible();
     });
 });

@@ -1,6 +1,8 @@
 <?php
 
-use Illuminate\Support\Facades\Schedule;
-
 // Perintah artisan berbasis class berada di app/Console/Commands dan dimuat otomatis.
-Schedule::command('simapel:fiscal-year:prepare')->dailyAt('00:10')->withoutOverlapping();
+// Jadwal (scheduler) didaftarkan di sini bila dibutuhkan, mis. retensi audit log.
+
+\Illuminate\Support\Facades\Schedule::call(function (): void {
+    app(\App\Http\Controllers\Admin\BackupController::class)->runAutoBackupIfDue();
+})->daily();

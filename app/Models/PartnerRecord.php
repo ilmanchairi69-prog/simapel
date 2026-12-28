@@ -14,7 +14,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $name
  * @property string $normalized_name
  * @property WorkRegion $region
- * @property-read int|null $execution_count
  */
 #[Fillable(['name', 'normalized_name', 'region', 'created_by', 'updated_by'])]
 class PartnerRecord extends Model
@@ -30,10 +29,10 @@ class PartnerRecord extends Model
     }
 
     /**
-     * @return HasMany<FacilitationLetterRecord, $this>
+     * @return HasMany<TrainingRecord, $this>
      */
-    public function letters(): HasMany
+    public function trainings(): HasMany
     {
-        return $this->hasMany(FacilitationLetterRecord::class, 'partner_id');
+        return $this->hasMany(TrainingRecord::class, 'partner_id');
     }
 }

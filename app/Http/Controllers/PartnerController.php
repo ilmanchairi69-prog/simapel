@@ -5,9 +5,7 @@ namespace App\Http\Controllers;
 use App\Application\Partner\SavePartner;
 use App\Domain\Partner\Partner;
 use App\Domain\Shared\WorkRegion;
-use App\Http\Support\SelectedFiscalYear;
 use App\Models\PartnerRecord;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -15,28 +13,22 @@ use Illuminate\View\View;
 
 final class PartnerController extends Controller
 {
-    public function index(Request $request, SelectedFiscalYear $selected): View
+    public function index(Request $request): View
     {
-        $year = $selected->current();
         $search = trim($request->string('q')->toString());
-        $region = WorkRegion::tryFrom($request->string('wilayah')->toString());
 
         $partners = PartnerRecord::query()
-            ->withCount(['letters as execution_count' => fn (Builder $letters) => $letters->whereRelation('execution', 'fiscal_year_id', $year?->id)])
+            ->withCount('trainings')
             ->when($search !== '', fn ($query) => $query->where('normalized_name', 'like', '%'.Partner::normalize($search).'%'))
-            ->when($region !== null, fn ($query) => $query->where('region', $region))
             ->orderBy('name')
             ->paginate(25)
-            ->appends(array_filter(['q' => $search, 'wilayah' => $region?->value]));
+            ->withQueryString();
 
         return view('partners.index', [
             'partners' => $partners,
-            'year' => $year,
             'regions' => WorkRegion::cases(),
             'search' => $search,
-            'region' => $region,
-            'editing' => PartnerRecord::query()->find($request->integer('ubah')),
-            'adding' => $request->boolean('tambah'),
+            'editing' => $request->integer('ubah') ?: null,
         ]);
     }
 
@@ -56,6 +48,46 @@ final class PartnerController extends Controller
         return redirect()->route('partners.index')->with('success', 'Mitra diperbarui.');
     }
 
+    public function destroy(PartnerRecord $partner): RedirectResponse
+    {
+        $trainingCount = $partner->trainings()->count();
+
+        if ($trainingCount > 0) {
+            $sampleTrainings = $partner->trainings()
+                ->orderBy('training_start')
+                ->orderBy('id')
+                ->limit(5)
+                ->get(['name', 'training_start', 'training_end']);
+
+            $trainingItems = [];
+            foreach ($sampleTrainings as $training) {
+                $start = $training->training_start ? date('d-m-Y', strtotime((string) $training->training_start)) : null;
+                $end = $training->training_end ? date('d-m-Y', strtotime((string) $training->training_end)) : null;
+                $period = $start && $end ? "{$start} s.d. {$end}" : ($start ?: 'Tanggal belum ditetapkan');
+                $trainingItems[] = "{$training->name} ({$period})";
+            }
+
+            return redirect()
+                ->route('partners.index', ['ubah' => $partner->id])
+                ->with('partner_delete_error', [
+                    'name' => $partner->name,
+                    'total' => $trainingCount,
+                    'trainings' => $trainingItems,
+                    'remaining' => max(0, $trainingCount - 5),
+                ]);
+        }
+
+        session()->put('undo_delete_payload', [
+            'table' => 'partners',
+            'record' => $partner->getAttributes(),
+        ]);
+        $partner->delete();
+
+        return redirect()->route('partners.index')
+            ->with('success', 'Mitra dihapus.')
+            ->with('can_undo_delete', true);
+    }
+
     /**
      * @return array{partner_name: string, work_region: string}
      */
@@ -65,7 +97,7 @@ final class PartnerController extends Controller
         $data = $request->validate([
             'partner_name' => ['required', 'string', 'max:'.Partner::MAX_NAME],
             'work_region' => ['required', Rule::enum(WorkRegion::class)],
-        ], [], ['partner_name' => 'nama mitra', 'work_region' => 'wilayah']);
+        ], [], ['partner_name' => 'nama mitra', 'work_region' => 'wilayah kerja']);
 
         return $data;
     }

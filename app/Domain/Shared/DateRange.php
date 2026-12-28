@@ -5,69 +5,94 @@ declare(strict_types=1);
 namespace App\Domain\Shared;
 
 use DateTimeImmutable;
-use InvalidArgumentException;
 
 /**
- * Rentang tanggal tanpa jam. Hari pertama dan terakhir termasuk di dalamnya.
+ * Rentang tanggal inklusif (jam diabaikan). Dua rentang beririsan bila berbagi
+ * minimal satu hari, termasuk bila hanya bersinggungan di tanggal batas.
  */
 final readonly class DateRange
 {
+    private const MONTHS = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+    private const LONG_MONTHS = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
     public DateTimeImmutable $start;
 
     public DateTimeImmutable $end;
 
     /**
-     * @throws InvalidArgumentException bila akhir mendahului awal
+     * @throws InvalidDateRange
      */
     public function __construct(DateTimeImmutable $start, DateTimeImmutable $end)
     {
-        $this->start = $start->setTime(0, 0);
-        $this->end = $end->setTime(0, 0);
+        $start = $start->setTime(0, 0);
+        $end = $end->setTime(0, 0);
 
-        if ($this->end < $this->start) {
-            throw new InvalidArgumentException('Tanggal selesai tidak boleh sebelum tanggal mulai.');
+        if ($end < $start) {
+            throw new InvalidDateRange;
         }
+
+        $this->start = $start;
+        $this->end = $end;
     }
 
-    /**
-     * Beririsan bila sedikitnya satu hari sama.
-     */
     public function overlaps(self $other): bool
     {
         return $this->start <= $other->end && $other->start <= $this->end;
     }
 
-    public function covers(self $other): bool
+    public function contains(DateTimeImmutable $date): bool
     {
-        return $this->start <= $other->start && $other->end <= $this->end;
-    }
+        $day = $date->setTime(0, 0);
 
-    public function dayCount(): int
-    {
-        return (int) $this->start->diff($this->end)->days + 1;
+        return $day >= $this->start && $day <= $this->end;
     }
 
     /**
-     * Jumlah rentang yang mencakup setiap hari di rentang ini. Hari tanpa rentang tidak disertakan.
-     *
-     * @param  iterable<self>  $ranges
-     * @return array<string, int> Tanggal Y-m-d => jumlah
+     * Label ringkas berbahasa Indonesia, mis. "1–9 Nov", "28 Okt–3 Nov", "28 Des 2026–3 Jan 2027".
      */
-    public function countPerDay(iterable $ranges): array
+    public function label(): string
     {
-        $counts = [];
+        $startDay = (int) $this->start->format('j');
+        $endDay = (int) $this->end->format('j');
+        $startMonth = self::MONTHS[(int) $this->start->format('n')];
+        $endMonth = self::MONTHS[(int) $this->end->format('n')];
 
-        foreach ($ranges as $range) {
-            $last = min($range->end, $this->end);
-
-            for ($day = max($range->start, $this->start); $day <= $last; $day = $day->modify('+1 day')) {
-                $key = $day->format('Y-m-d');
-                $counts[$key] = ($counts[$key] ?? 0) + 1;
-            }
+        if ($this->start->format('Y') !== $this->end->format('Y')) {
+            return sprintf('%d %s %s–%d %s %s', $startDay, $startMonth, $this->start->format('Y'), $endDay, $endMonth, $this->end->format('Y'));
         }
 
-        ksort($counts);
+        if ($startMonth !== $endMonth) {
+            return sprintf('%d %s–%d %s', $startDay, $startMonth, $endDay, $endMonth);
+        }
 
-        return $counts;
+        return $startDay === $endDay
+            ? sprintf('%d %s', $startDay, $startMonth)
+            : sprintf('%d–%d %s', $startDay, $endDay, $startMonth);
+    }
+
+    /**
+     * Label lengkap untuk pesan, mis. "1–10 Desember 2026", "28 November–3 Desember 2026".
+     */
+    public function longLabel(): string
+    {
+        $startDay = (int) $this->start->format('j');
+        $endDay = (int) $this->end->format('j');
+        $startMonth = self::LONG_MONTHS[(int) $this->start->format('n')];
+        $endMonth = self::LONG_MONTHS[(int) $this->end->format('n')];
+        $startYear = $this->start->format('Y');
+        $endYear = $this->end->format('Y');
+
+        if ($startYear !== $endYear) {
+            return sprintf('%d %s %s–%d %s %s', $startDay, $startMonth, $startYear, $endDay, $endMonth, $endYear);
+        }
+
+        if ($startMonth !== $endMonth) {
+            return sprintf('%d %s–%d %s %s', $startDay, $startMonth, $endDay, $endMonth, $endYear);
+        }
+
+        return $startDay === $endDay
+            ? sprintf('%d %s %s', $startDay, $startMonth, $endYear)
+            : sprintf('%d–%d %s %s', $startDay, $endDay, $startMonth, $endYear);
     }
 }

@@ -4,30 +4,26 @@ Panduan ini ditujukan bagi petugas teknis yang menjalankan SIMAPEL: instalasi, a
 
 ## 1. Lingkungan
 
-<!-- tabel: Lingkungan -->
-
 | Lingkungan | Cara menjalankan | Data |
 |---|---|---|
-| Pengembangan/UAT lokal | Docker Compose + `make` ([pengembangan.md](../pengembangan.md)) | Kosong, atau data uji sintetis dari `make e2e` |
+| Pengembangan/UAT lokal | Docker Compose + `make` ([pengembangan.md](../pengembangan.md)) | Data uji atau data demo sintetis (`make demo`) |
 | Production | Image `ghcr.io/i-sato/simapel:<versi>` + nginx + MySQL 8.4 | Data nyata; hanya setelah checklist go-live terpenuhi |
 
 ## 2. Instalasi lokal
 
 ```sh
-git clone https://github.com/i-sato/simapel.git
-cd simapel
 make setup      # .env dengan kata sandi DB acak, build image, dependensi, APP_KEY, migrasi, seeder
 make user       # akun pertama (interaktif; kata sandi diminta tersembunyi)
+make up         # menjalankan semua layanan; aplikasi di http://localhost:8080
 ```
 
-Aplikasi terbuka di http://localhost:8080. Prasyarat, letak Dockerfile, dan langkah tanpa `make` ada di [pengembangan.md](../pengembangan.md#pertama-kali). `make setup` cukup dijalankan sekali; setelah komputer dinyalakan ulang, pakai `make up`.
-
-Mengosongkan database untuk simulasi:
+Data demo untuk UAT:
 
 ```sh
-make fresh      # MENGHAPUS seluruh data lokal, lalu membuat ulang tabel
-make user       # membuat Super Admin
+make demo       # MENGHAPUS seluruh data lokal, lalu mengisi data sintetis
 ```
+
+Kata sandi akun demo ditampilkan **sekali** di terminal. Skenarionya ada di [mvp-1/uat.md](../mvp-1/uat.md).
 
 Perintah harian lain: `make down`, `make logs`, `make shell`, `make migrate`, `make ci`. Daftar lengkap: `make help`.
 
@@ -56,7 +52,7 @@ make migrate
 
 1. Baca `CHANGELOG.md` dan catatan `docs/perubahan/` untuk versi tujuan, terutama bagian migrasi.
 2. **Backup database** (bagian 5) sebelum pembaruan.
-3. Tarik image bertag versi, misalnya `ghcr.io/i-sato/simapel:<versi>`. Jangan memakai `latest` di production.
+3. Tarik image bertag versi, misalnya `ghcr.io/i-sato/simapel:0.1.0`. Jangan memakai `latest` di production.
 4. Jalankan migrasi dari container aplikasi versi baru:
 
    ```sh
@@ -64,9 +60,8 @@ make migrate
    ```
 
 5. Opsional, untuk kinerja: `php artisan optimize`, yang meng-cache konfigurasi, route, dan view. Jalankan ulang setiap kali `.env` berubah.
-6. Pastikan penjadwal berjalan (bagian 7), karena tahun anggaran berikutnya dibuat olehnya.
-7. Pastikan pemeriksaan kesehatan `GET /up` merespons 200 dan login berjalan.
-8. Bila gagal, pulihkan backup dan jalankan image versi sebelumnya.
+6. Pastikan pemeriksaan kesehatan `GET /up` merespons 200 dan login berjalan.
+7. Bila gagal, pulihkan backup dan jalankan image versi sebelumnya.
 
 `DB::prohibitDestructiveCommands()` aktif di production, sehingga perintah seperti `migrate:fresh` ditolak.
 
@@ -93,15 +88,13 @@ Ketentuan:
 
 ## 6. Log dan audit
 
-<!-- tabel: Sumber Log dan Audit -->
-
 | Sumber | Lokasi | Isi |
 |---|---|---|
 | Log aplikasi | `storage/logs/laravel-YYYY-MM-DD.log` (harian, 30 hari) | Galat aplikasi; level `warning` atau lebih tinggi di production |
 | Log container | `docker compose logs <layanan>` | nginx, PHP-FPM, MySQL |
-| Audit log | Tabel `audit_logs` (append-only) | Login serta perubahan akun dan seluruh data bisnis ([katalog](spesifikasi-teknis.md#9-katalog-peristiwa-audit)) |
+| Audit log | Tabel `audit_logs` (append-only) | Login, perubahan data, penugasan, dokumen, dan lainnya ([katalog](spesifikasi-teknis.md#9-katalog-peristiwa-audit)) |
 
-Super Admin membaca audit lewat menu akun, Log audit. Halaman itu tidak menampilkan alamat IP dan perangkat. Untuk investigasi yang memerlukannya, gunakan query berikut dengan akses baca saja:
+Halaman audit untuk Super Admin belum tersedia. Contoh query investigasi (jalankan dengan akses baca saja):
 
 ```sql
 -- Login gagal/dibatasi 24 jam terakhir
@@ -111,29 +104,14 @@ WHERE event_type IN ('auth.login_failed', 'auth.login_throttled')
   AND occurred_at >= NOW() - INTERVAL 1 DAY
 ORDER BY occurred_at DESC;
 
--- Riwayat perubahan satu mitra
+-- Riwayat perubahan satu pelatihan
 SELECT a.occurred_at, a.event_type, u.name AS pelaku, a.description, a.context
 FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
-WHERE a.subject_type = 'partner' AND a.subject_id = 123
+WHERE a.subject_type = 'training' AND a.subject_id = 123
 ORDER BY a.occurred_at;
 ```
 
-## 7. Penjadwal dan pemeriksaan kesehatan
-
-Tugas terjadwal didefinisikan di `routes/console.php`:
-
-<!-- tabel: Tugas Terjadwal -->
-
-| Perintah | Waktu | Fungsi |
-|---|---|---|
-| `simapel:fiscal-year:prepare` | Setiap hari 00.10 WIB | Mulai 15 Desember, membuat tahun anggaran berikutnya bila belum ada |
-
-- Lokal: berjalan sebagai layanan `scheduler` di Docker Compose. Periksa dengan `docker compose ps scheduler`.
-- Production: jalankan **satu** container tambahan dari image yang sama dengan perintah `php artisan schedule:work`, atau cron `* * * * * php artisan schedule:run` di container aplikasi.
-- Menjalankan manual: `php artisan simapel:fiscal-year:prepare`. Aman diulang.
-- Bila tahun anggaran belum terbentuk sampai pergantian tahun, Super Admin membuatnya di layar Tahun anggaran dan akademi.
-
-Pemeriksaan kesehatan:
+## 7. Pemeriksaan kesehatan
 
 - `GET /up`: endpoint kesehatan Laravel (tanpa login).
 - `docker compose ps`: status layanan. `db` memiliki healthcheck `mysqladmin ping`; image production memiliki `HEALTHCHECK php-fpm -t`.
@@ -153,17 +131,16 @@ Lengkapi semua butir berikut sebelum memasukkan data nyata:
    - backup terenkripsi di Indonesia;
    - pemantauan dan alarm;
    - penetration test.
-2. Butir keamanan dan PDP yang belum terpenuhi di [keamanan.md](../keamanan.md#celah-yang-diketahui-rencana) dan [kepatuhan-pdp.md](../kepatuhan-pdp.md#keputusan-yang-dibutuhkan-dari-instansi): pembatasan peran, MFA, retensi audit (JRA), keputusan PPDP/dasar pemrosesan, prosedur insiden 3×24 jam.
-3. **Jangan menjalankan `E2eSeeder` di production.** Seeder tersebut menolak berjalan di production.
+2. Butir keamanan dan PDP yang belum terpenuhi di [perubahan/0017-uat-rilis-mvp-1.md](../perubahan/0017-uat-rilis-mvp-1.md): MFA, retensi audit (JRA), keputusan PPDP/dasar pemrosesan, prosedur insiden 3×24 jam.
+3. **Jangan menjalankan `make demo` atau seeder demo/E2E di production.** Seeder tersebut menolak berjalan di production.
 
 ## 9. Pemecahan masalah
 
 Lihat bagian pemecahan masalah di [pengembangan.md](../pengembangan.md). Kasus yang sering muncul:
-
-<!-- tabel: Masalah Operasional yang Sering Muncul -->
 
 | Gejala | Penyebab / solusi |
 |---|---|
 | `docker-credential-desktop: executable file not found` | Tambahkan `/Applications/Docker.app/Contents/Resources/bin` ke `PATH` (macOS) |
 | Docker tidak merespons | Jalankan Docker Desktop (`open -a Docker` di macOS) |
 | Uji UI gagal karena versi Playwright | Versi image di `compose.yaml` harus sama dengan `@playwright/test`; jalankan `./scripts/check-playwright-version.sh` |
+| `Data demo sudah ada` | `make demo` sudah pernah dijalankan; jalankan ulang `make demo` (menghapus data lokal) |

@@ -3,36 +3,24 @@
 namespace App\View\Composers;
 
 use App\Domain\Identity\Role;
-use App\Http\Support\MonitoredYear;
-use App\Http\Support\SelectedFiscalYear;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * Menu sidebar, pemilih tahun anggaran, dan jumlah tindakan pada lonceng. Item hanya tampil untuk peran yang diizinkan; otorisasi
+ * Menu sidebar. Item hanya tampil untuk peran yang diizinkan; otorisasi
  * sesungguhnya tetap ditegakkan di route/policy, bukan oleh menu.
  */
 final readonly class NavigationComposer
 {
-    public function __construct(private Request $request, private SelectedFiscalYear $selected, private MonitoredYear $monitored) {}
+    public function __construct(private Request $request) {}
 
     public function compose(View $view): void
     {
         $user = $this->request->user();
         $role = $user instanceof User ? $user->role : null;
 
-        // Halaman yang sudah memuat data tahun ini meneruskannya, agar tidak dibaca dua kali.
-        $loaded = $view->getData()['monitored'] ?? null;
-        $monitored = $loaded instanceof MonitoredYear ? $loaded : $this->monitored;
-        $canAct = $user instanceof User && $user->can('manage-organization');
-
-        $view->with([
-            'navigation' => $this->sectionsFor($role),
-            'fiscalYears' => $this->selected->all(),
-            'selectedFiscalYear' => $this->selected->current(),
-            'actionCount' => $canAct ? $monitored->actions()->count() : null,
-        ]);
+        $view->with('navigation', $this->sectionsFor($role));
     }
 
     /**
@@ -74,19 +62,21 @@ final readonly class NavigationComposer
     private function definition(): array
     {
         return [
-            'Kerja harian' => [
-                ['label' => 'Dasbor', 'route' => 'dashboard', 'icon' => 'dashboard', 'pattern' => 'dashboard', 'roles' => null],
-                ['label' => 'Kalender pelaksanaan', 'route' => 'calendar.index', 'icon' => 'calendar-month', 'pattern' => 'calendar.*', 'roles' => null],
-                ['label' => 'Pelatihan', 'route' => 'trainings.index', 'icon' => 'school', 'pattern' => ['trainings.*', 'executions.*'], 'roles' => null],
+            'MENU UTAMA' => [
+                ['label' => 'Dashboard', 'route' => 'dashboard', 'icon' => '▦', 'pattern' => 'dashboard', 'roles' => null],
+                ['label' => 'Pelatihan', 'route' => 'trainings.index', 'icon' => '◧', 'pattern' => 'trainings.*', 'roles' => null],
+                ['label' => 'Kalender Pelatihan', 'route' => 'calendar.index', 'icon' => '◰', 'pattern' => 'calendar.*', 'roles' => null],
+                ['label' => 'Beban Kerja', 'route' => 'workload.index', 'icon' => '▥', 'pattern' => 'workload.*', 'roles' => null],
+                ['label' => 'Mitra', 'route' => 'partners.index', 'icon' => '◇', 'pattern' => 'partners.*', 'roles' => null],
+                ['label' => 'Tim Kerja', 'route' => 'work-teams.index', 'icon' => '◫', 'pattern' => 'work-teams.*', 'roles' => null],
             ],
-            'Capaian' => [
-                ['label' => 'Hasil peserta', 'route' => 'results.index', 'icon' => 'fact-check', 'pattern' => 'results.*', 'roles' => null],
-                ['label' => 'Target PK', 'route' => 'performance-indicators.index', 'icon' => 'track-changes', 'pattern' => 'performance-indicators.*', 'roles' => null],
+            'ADMINISTRASI' => [
+                ['label' => 'Pegawai', 'route' => 'employees.index', 'icon' => '♙', 'pattern' => 'employees.*', 'roles' => [Role::SuperAdmin]],
+                ['label' => 'Pengaturan', 'route' => 'settings.index', 'icon' => '≡', 'pattern' => ['settings.*', 'sop-provisions.*'], 'roles' => [Role::SuperAdmin]],
+                ['label' => 'Cadangan Data', 'route' => 'backups.index', 'icon' => '◩', 'pattern' => 'backups.*', 'roles' => [Role::SuperAdmin]],
             ],
-            'Data' => [
-                ['label' => 'Mitra dan lokasi', 'route' => 'partners.index', 'icon' => 'location-city', 'pattern' => 'partners.*', 'roles' => null],
-                ['label' => 'Tema pelatihan', 'route' => 'themes.index', 'icon' => 'list-bulleted', 'pattern' => 'themes.*', 'roles' => [Role::SuperAdmin]],
-                ['label' => 'Pegawai', 'route' => 'employees.index', 'icon' => 'badge', 'pattern' => 'employees.*', 'roles' => [Role::SuperAdmin]],
+            'AKUN' => [
+                ['label' => 'Keamanan Akun', 'route' => 'account.password.edit', 'icon' => '◇', 'pattern' => 'account.*', 'roles' => null],
             ],
         ];
     }

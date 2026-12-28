@@ -2,8 +2,6 @@
 
 ## Piramida pengujian
 
-<!-- tabel: Suite Pengujian -->
-
 | Suite | Lokasi | Basis | Fokus |
 |---|---|---|---|
 | Unit | `tests/Unit` | `PHPUnit\Framework\TestCase` (tanpa Laravel) | Domain & Application dengan fake di `tests/Support/Fakes` |
@@ -13,7 +11,7 @@
 
 Aturan proyek:
 1. **Setiap perubahan disertai unit test.** Logika baru di Domain/Application wajib punya unit test; perilaku HTTP/CLI yang berubah wajib punya feature test.
-2. **Coverage minimal 80% (baris)** ditegakkan oleh `scripts/coverage-check.php` di CI. Hasil terakhir dicatat di [spesifikasi teknis](teknis/spesifikasi-teknis.md) bagian 11.
+2. **Coverage minimal 80% (baris)** ditegakkan oleh `scripts/coverage-check.php` di CI. Kondisi saat ini: 99%.
 3. **Uji UI hanya untuk area yang terdampak**, kecuali diminta lain (lihat bagian di bawah).
 
 ## Menjalankan
@@ -25,7 +23,6 @@ make test-arch      # aturan layer
 make coverage       # dengan PCOV + ambang 80%
 make e2e            # semua uji UI
 make e2e-affected   # uji UI untuk area yang terdampak saja
-make e2e-flow       # alur penuh dari database kosong, di lingkungan terpisah
 ```
 
 Feature test memakai MySQL yang sama dengan production, tetapi pada database terpisah `simapel_testing`. `tests/TestCase.php` menolak menjalankan tes bila nama database tidak berakhiran `_testing`, sebelum `RefreshDatabase` sempat mengosongkan apa pun.
@@ -45,29 +42,28 @@ docker compose --profile e2e run --rm --no-deps playwright \
 
 Setiap eksekusi `make e2e*` menjalankan langkah berikut:
 1. Membuat kata sandi acak untuk akun E2E. Kata sandi ini tidak pernah disimpan ke file.
-2. Menjalankan `E2eSeeder` (idempoten, ditolak di production). Seeder membuat empat akun sintetis: Super Admin (`…0001`), akun nonaktif (`…0002`), akun wajib ganti kata sandi (`…0003`), dan pegawai biasa (`…0004`). Data yang dibuat spec (pegawai, mitra) memakai NIP sintetis unik per eksekusi sehingga uji dapat diulang pada database pengembangan. Data tersebut tertinggal di database lokal; jalankan `make fresh` bila database harus kosong.
+2. Menjalankan `E2eSeeder` (idempoten, ditolak di production). Seeder membuat empat akun sintetis: Super Admin (`…0001`), akun nonaktif (`…0002`), akun wajib ganti kata sandi (`…0003`), dan pegawai biasa (`…0004`). Data yang dibuat spec (pegawai, keanggotaan) memakai NIP sintetis unik per eksekusi sehingga uji dapat diulang pada database pengembangan.
 3. Menjalankan Playwright. Login dilakukan sekali (`tests/auth.setup.ts`) lalu sesinya dipakai bersama melalui *storage state*.
 
 ### Tag area UI
 
 | Tag | Spec | Cakupan |
 |---|---|---|
-| `@auth` | `auth.spec.ts` | Halaman masuk, kredensial salah, akun nonaktif, isian NIP hanya angka, tampilkan kata sandi, keluar |
-| `@account` | `account.spec.ts` | Wajib ganti kata sandi awal, kebijakan kata sandi, tampilkan kata sandi per isian, NIP sendiri tersamar |
-| `@dashboard` | `dashboard.spec.ts` | Menu, kelengkapan pelatihan berjalan, panel lonceng dan kegagalan memuatnya, rentang dan penyaring, tampilan ponsel, pemantauan oleh pegawai biasa. Langkah persiapan data dasar diuji di PHPUnit karena hanya tampil saat data kosong |
-| `@kalender` | `kalender.spec.ts` | Ringkasan pelatihan dari linimasa, pengelompokan lokasi yang sama, lipat dan geser, klik geser beruntun di kalender dan dasbor, sesi berakhir saat menggeser, lompat dengan Pilih tanggal, klik masa pendaftaran, periode kosong, daftar di ponsel, baca saja untuk pegawai biasa |
-| `@layout` | `layout.spec.ts` | Navigasi aktif, tautan lewati konten, panel tertutup dengan klik di luar, tampilan ponsel |
+| `@auth` | `auth.spec.ts` | Halaman masuk, kredensial salah, akun nonaktif, keluar |
+| `@account` | `account.spec.ts` | Wajib ganti kata sandi awal, kebijakan kata sandi |
+| `@dashboard` | `dashboard.spec.ts` | Ringkasan akun, NIP tersamar, kartu ringkasan pelatihan, "Perlu tindakan saya", ringkasan pelatihan berjalan untuk pegawai biasa |
+| `@layout` | `layout.spec.ts` | Navigasi aktif, tautan lewati konten, tampilan ponsel |
 | `@security` | `security.spec.ts` | Header keamanan, nol pelanggaran CSP, no-store |
 | `@errors` | `errors.spec.ts` | Halaman galat bertema |
-| `@pegawai` | `pegawai.spec.ts` | Daftar pegawai (NIP tersamar), tambah pegawai, isian NIP hanya angka, impor CSV, akses ditolak untuk pegawai biasa |
-| `@mitra` | `mitra.spec.ts` | Daftarkan mitra, tolak duplikat, ubah wilayah, daftar mitra baca saja untuk pegawai biasa |
-| `@tema` | `tema.spec.ts` | Tambah, ubah, dan nonaktifkan tema, tolak nama setara, akses pegawai biasa |
-| `@tahun-anggaran` | `tahun-anggaran.spec.ts` | Kelola akademi, tolak tahun ganda, pemilih tahun anggaran dengan keyboard, akses pegawai biasa |
-| `@pelaksanaan` | `pelaksanaan.spec.ts` | Pengajuan sampai penetapan rencana, irisan digabung atau dipisah, tema dan petugas hanya dari daftar, batch otomatis, kalender dengan klik dan keyboard, pemberitahuan tanggal, gelombang, pengajar, panitia, SPF, bukti dan kelengkapannya, hapus draf, detail kepanitiaan pegawai, tampilan ponsel, baca saja untuk pegawai biasa |
-| `@bukti-standar` | `bukti-standar.spec.ts` | Daftar bukti standar dari menu akun, tolak nama ganda, akses pegawai biasa |
-| `@hasil-peserta` | `hasil-peserta.spec.ts` | Isi dan perbaiki jumlah, persentase otomatis, total saja, konfirmasi isian yang belum disimpan, tampilan ponsel, baca saja untuk pegawai biasa |
-| `@target-pk` | `target-pk.spec.ts` | Tambah, ubah, dan hapus indikator, capaian, tampilan ponsel, baca saja untuk pegawai biasa |
-| `@audit` | `audit.spec.ts` | Daftar dan penyaring log audit, akses pegawai biasa |
+| `@pegawai` | `pegawai.spec.ts` | Daftar pegawai (NIP tersamar), tambah pegawai, impor CSV, akses ditolak untuk pegawai biasa |
+| `@tim-kerja` | `tim-kerja.spec.ts` | Kelola anggota tim (tambah, ubah peran, keluarkan), tampilan baca saja untuk pegawai |
+| `@pengaturan` | `pengaturan.spec.ts` | Link panduan tim, penolakan link non-http(s), siklus draf ketentuan SOP (buat, validasi, ubah, hapus), badge peringatan, 403 untuk pegawai biasa |
+| `@pelatihan` | `pelatihan.spec.ts` | Draft parsial → lengkapi → validasi tanggal → finalisasi, filter daftar, tautan/badge SOP, akses baca saja dan 403 untuk pegawai biasa |
+| `@penugasan` | `penugasan.spec.ts` | Tugaskan Admin, Panitia bentrok ditolak tanpa alasan lalu disimpan dengan alasan, badge bentrok, 403 untuk pegawai biasa |
+| `@template-wa` | `template-wa.spec.ts` | Pratinjau default "(menyusul)", tombol Salin, tautan wa.me, placeholder tak dikenal ditolak, template kustom beremoji, reset, 403 untuk pegawai di luar pelatihan |
+| `@administrasi` | `administrasi.spec.ts` | Finalisasi membuat BAP/SK/ST, status Selesai wajib nomor/tanggal/link, progres x/3, link berkas |
+| `@mitra` | `mitra.spec.ts` | Daftarkan mitra Bali, tolak duplikat, wilayah pelatihan mengikuti mitra, batas pendaftaran WITA di template WA, daftar mitra baca saja untuk pegawai biasa |
+| `@beban-kerja` | `beban-kerja.spec.ts` | Matriks memuat penugasan pegawai, tampilan bulanan, detail pegawai, tampilan ponsel tanpa gulir horizontal halaman |
 | `@setup` | `auth.setup.ts` | Selalu ikut dijalankan |
 
 Uji berjalan dengan **satu worker**. Uji Super Admin berbagi satu sesi dari `auth.setup.ts` (login dibatasi per IP), sehingga eksekusi paralel membuat pesan flash dan error formulir tertukar antaruji.
@@ -85,21 +81,11 @@ Resolver ini punya unit test sendiri: `docker compose --profile e2e run --rm pla
 
 Di CI, PR menjalankan uji UI terdampak, sedangkan push ke `main` dan `workflow_dispatch` dengan `e2e_scope=all` menjalankan semua uji.
 
-### Alur penuh dari database kosong
-
-`make e2e-flow` menjalankan satu uji panjang di `e2e/flow/`: akun pertama lewat perintah CLI, tahun anggaran, akademi, tema, mitra, pegawai, pelaksanaan, bukti, hasil peserta, target PK, sampai rekap di dasbor. Uji ini juga membuka aplikasi sebagai pegawai biasa.
-
-Uji berjalan di project Docker Compose tersendiri (`simapel-flow`, port 8090 dan 3317) yang dihapus setelah selesai, sehingga database pengembangan tidak berubah. CI menjalankannya di setiap PR.
-
-`scripts/e2e-flow.sh panduan` menjalankan uji yang sama sambil menyimpan tangkapan layar ke `e2e/guide/` untuk panduan pengguna.
-
 ### Laporan
 
 Laporan HTML ada di `e2e/playwright-report/index.html`. Trace dan screenshot disimpan hanya untuk tes yang gagal, di `e2e/test-results/`.
 
 ## Alternatif yang dipertimbangkan
-
-<!-- tabel: Alternatif Alat Uji UI -->
 
 | Opsi | Kelebihan | Alasan tidak dipilih (saat ini) |
 |---|---|---|
